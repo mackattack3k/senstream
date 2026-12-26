@@ -141,7 +141,7 @@ if __name__ == "__main__":
         print("Jellyfin runs at %s, after %d s. User %s, password %s" % (base, time.time() - began, USER, PASSWORD), flush=True)
         if sys.argv[1:]: code = subprocess.call(sys.argv[1:], env=dict(os.environ, JELLY=base, JELLY_USER=USER, JELLY_PASSWORD=PASSWORD))
         else: server.wait()
-    except KeyboardInterrupt: pass
+    except KeyboardInterrupt: code = 130 if sys.argv[1:] else 0      # the tests did not finish
     finally:
         server.terminate()
         try: server.wait(20)

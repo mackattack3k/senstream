@@ -6,9 +6,13 @@ on:
     branches: [main]
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash # said outright, it also fails when the first part of a pipe does
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # a newer push to a pull request takes over; on main each has its own, as one that waits would be dropped, and its release with it
+  group: build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: macos-26

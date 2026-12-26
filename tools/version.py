@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "ihu"))
@@ -15,7 +16,7 @@ if len(sys.argv) != 2: sys.exit(__doc__)
 now = manifest.read_conf(os.path.join(HERE, "app.conf"))
 old = subprocess.run(["git", "show", sys.argv[1] + ":app.conf"], cwd=HERE, capture_output=True, text=True)
 if old.returncode: sys.exit("app.conf of %s cannot be read: %s" % (sys.argv[1], old.stderr.strip()))
-before = {k: v.strip() for k, v in re.findall(r"^(\w+)\s*=\s*([^;\n]*)", old.stdout, re.M)}
+with tempfile.NamedTemporaryFile("w", suffix=".conf") as f: f.write(old.stdout); f.flush(); before = manifest.read_conf(f.name)
 name, number = now["VersionName"], int(now["Version"])
 release = name != before["VersionName"]
 if release and not re.fullmatch(r"\d+\.\d+\.\d+", name): sys.exit("VersionName is not like 1.2.3: " + name)
