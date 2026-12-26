@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A Jellyfin made for testing: downloaded, filled with made-up films, series and music, and thrown away afterwards. Macs with Apple
-silicon only. Needs ffmpeg.
+silicon and arm64 Linux only. Needs ffmpeg.
 
     .venv/bin/python tests/server.py .venv/bin/python tests/run.py      runs the command with JELLY, JELLY_USER and JELLY_PASSWORD set
     .venv/bin/python tests/server.py                                    keeps it running until Ctrl+C, for tools/preview.py
@@ -22,8 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFont
 
-URL = "https://repo.jellyfin.org/files/server/macos/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz"
-SHA256 = "c107d4e0d85e8ba12924c9114d2a8ad43e9d83540a67923dbef788b93311fe2d"
+URL, SHA256 = {"darwin": ("https://repo.jellyfin.org/files/server/macos/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz", "c107d4e0d85e8ba12924c9114d2a8ad43e9d83540a67923dbef788b93311fe2d"),
+               "linux": ("https://repo.jellyfin.org/files/server/linux/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz", "df3fb741e5be00810861ea1035bd282f0afff228fcc62812e898e6489676768a")}[sys.platform]
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = os.path.join(HERE, "build", "jellyfin")
 MEDIA = os.path.join(KEEP, "media")

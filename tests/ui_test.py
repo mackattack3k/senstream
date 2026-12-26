@@ -11,9 +11,11 @@ import tempfile
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import bearssl
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "build", "host")
-if not os.path.exists(OUT + "/libbearssl.a"): subprocess.run([sys.executable, os.path.join(HERE, "tests", "jelly_test.py")], env={k: v for k, v in os.environ.items() if k != "JELLY"}, capture_output=True)
+bearssl.build(OUT)
 T = tempfile.mkdtemp()
 subprocess.check_call(["cc", "-O1", "-g", "-Wall", "-Wno-unused-function", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", '-DAPP_VERSION="test"', "-I", HERE + "/third_party/bearssl/inc", "-o", T + "/ui",
                        HERE + "/tests/ui_test.c"] + [HERE + "/" + f for f in ("core/util.c", "core/json.c", "core/http.c", "core/jelly.c", "core/draw.c", "core/art.c", "tools/host_os.c")] + [OUT + "/libbearssl.a"])

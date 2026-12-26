@@ -20,19 +20,14 @@ import time
 import urllib.parse
 import urllib.request
 
+import bearssl
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "build", "host")
-os.makedirs(OUT, exist_ok=True)
-SSL_LIB = os.path.join(OUT, "libbearssl.a")
-if not os.path.exists(SSL_LIB):
-    import glob
-    o = os.path.join(OUT, "bearssl")
-    os.makedirs(o, exist_ok=True)
-    B = os.path.join(HERE, "third_party", "bearssl")
-    subprocess.check_call(["cc", "-O2", "-w", "-c", "-I", B + "/inc", "-I", B + "/src"] + glob.glob(B + "/src/**/*.c", recursive=True), cwd=o)
-    subprocess.check_call(["ar", "rcs", SSL_LIB] + glob.glob(o + "/*.o"))
-LIB = os.path.join(OUT, "libjelly.dylib")
-subprocess.check_call(["cc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", '-DAPP_VERSION="test"', "-dynamiclib", "-o", LIB,
+SSL_LIB = bearssl.build(OUT)
+LIB = os.path.join(OUT, "libjelly.dylib" if sys.platform == "darwin" else "libjelly.so")
+SHARED = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
+subprocess.check_call(["cc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", '-DAPP_VERSION="test"', *SHARED, "-o", LIB,
                        "-I", os.path.join(HERE, "third_party", "bearssl", "inc")] + [os.path.join(HERE, f) for f in ("core/util.c", "core/json.c", "core/http.c", "core/jelly.c", "tools/host_os.c")] + [SSL_LIB])
 lib = C.CDLL(LIB)
 TMP = tempfile.mkdtemp()

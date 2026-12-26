@@ -12,8 +12,9 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "build", "host")
 CLIPS = os.path.join(HERE, "build", "clips")
 os.makedirs(OUT, exist_ok=True)
-LIB = os.path.join(OUT, "libcore.dylib")
-subprocess.check_call(["cc", "-O2", "-Wall", "-Wextra", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "-dynamiclib", "-o", LIB]
+LIB = os.path.join(OUT, "libcore.dylib" if sys.platform == "darwin" else "libcore.so")
+SHARED = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
+subprocess.check_call(["cc", "-O2", "-Wall", "-Wextra", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", *SHARED, "-o", LIB]
                       + [os.path.join(HERE, "core", f) for f in ("ts.c", "mp3.c", "util.c")])
 lib = ctypes.CDLL(LIB)
 GOT = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ubyte), ctypes.c_uint, ctypes.c_uint)
