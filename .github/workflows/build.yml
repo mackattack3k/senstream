@@ -81,4 +81,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.test.outputs.tag }}
         run: | # 0.x is a pre-release: not proven in a car
+          ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent 2>/dev/null || { echo "::error::$TAG exists already, maybe at another commit"; exit 1; }
           gh release create "$TAG" car/* --target "$GITHUB_SHA" --title "Senstream ${TAG#v}" --generate-notes $([[ $TAG == v0.* ]] && echo --prerelease)

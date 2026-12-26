@@ -55,7 +55,7 @@ a window and the touches. The letters are drawn beforehand by `tools/make-font.p
 
 ## Test
 
-    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt      once; also needs ffmpeg and OpenSSL 3.5 or newer
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt      once; also needs cc and ar, ffmpeg and OpenSSL 3.5 or newer
     .venv/bin/python build.py package
     .venv/bin/python tests/server.py .venv/bin/python tests/run.py          all tests
     .venv/bin/python tests/run.py                                           only those that need no Jellyfin
