@@ -661,6 +661,7 @@ int ui_frame(u32 ticks, rect *film)
     }
     float bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : py + ph;
     page *p = depth ? stack[depth - 1] : 0;
+    if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
     if (settings_open) show_settings(py + (tile ? 60 : 76), bottom);
     else if (p) show_page(p, py + (tile ? 60 : 76), bottom);
     header(settings_open ? "Settings" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || depth > 1);
