@@ -29,7 +29,7 @@ With "Validate certificate" off, any certificate is taken: use that only for a s
 
 ## Try it in the car
 
-1. `.venv/bin/python build.py car AB` makes `build/car`. Each build needs higher letters than the last one installed.
+1. `.venv/bin/python build.py car AB` makes `build/car`. Each build needs higher letters than the last one installed. Releases begin at BA.
 2. Put the VBF on a USB stick and install it with Homebrew: Repositories, Install from USB.
 3. `.venv/bin/python tools/make-clip.py /Volumes/<stick>/Senstream` puts two test clips on a stick. Each has a flash and a beep every second.
    Add a film of your own with `tools/make-clip.py <folder> <film> [seconds]`.
@@ -55,12 +55,18 @@ a window and the touches. The letters are drawn beforehand by `tools/make-font.p
 
 ## Test
 
-    .venv/bin/python build.py package && .venv/bin/python tests/run.py      all tests
-    JELLY=http://127.0.0.1:8096 JELLY_USER=u JELLY_PASSWORD=p ...           in front: also those that need a Jellyfin
-    .venv/bin/python tools/preview.py                                       the screens on a Mac
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt      once; also needs ffmpeg and OpenSSL 3 or newer
+    .venv/bin/python build.py package
+    .venv/bin/python tests/server.py .venv/bin/python tests/run.py          all tests
+    .venv/bin/python tests/run.py                                           only those that need no Jellyfin
+    .venv/bin/python tests/server.py .venv/bin/python tools/preview.py      the screens on a Mac; also needs PySide6
 
-Use a Jellyfin made for testing: the tests log in, play, and leave films half seen. They expect at least eight films, with "Blå Timmen (2015)",
-"Midnight ..." and "Sista ..." among them, one of over two minutes, two series and two albums of three songs, one called "Första Snön".
+`tests/server.py` downloads a Jellyfin, fills it with made-up films and throws it away afterwards. It needs a Mac with Apple silicon.
 
 The emulator runs the real ARM program, but the unit around it is made up and work takes no time there. It cannot show whether the unit is
 fast enough or whether its decoder takes these streams.
+
+## Changes and releases
+
+Every change is an issue with a pull request linked to it. GitHub builds and tests each one. To release, raise `Version` and `VersionName` in
+`app.conf` in a pull request. When it is merged, the package that was tested is published under Releases, with a checksum.
