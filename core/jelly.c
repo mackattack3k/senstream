@@ -187,6 +187,12 @@ static int fill_home(http *h, page *p)
     keep_row(p, r);
   }
   os_free(t);
+  r = new_row(p, "Favorites", SHAPE_TALL);              /* starred in Jellyfin: last, so the libraries stay on the first screen */
+  into_row(h, r, "/Items?filters=IsFavorite&recursive=true&includeItemTypes=Movie,Series&sortBy=SortName&limit=16&enableTotalRecordCount=false" ART, "Items");
+  keep_row(p, r);
+  r = new_row(p, "Favorite Music", SHAPE_SQUARE);
+  into_row(h, r, "/Items?filters=IsFavorite&recursive=true&includeItemTypes=MusicAlbum,MusicArtist,Playlist&sortBy=SortName&limit=16&enableTotalRecordCount=false" ART, "Items");
+  keep_row(p, r);
   return 1;
 }
 #define PART 60

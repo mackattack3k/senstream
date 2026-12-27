@@ -7,7 +7,7 @@ for help with it.
 
 ## What it does
 
-- Rows for Continue Watching, Next Up, Movies, TV, Music and whatever other libraries there are; "See all" opens a library.
+- Rows for Continue Watching, Next Up, Movies, TV, Music and whatever other libraries there are; "See all" opens a library. What you starred in Jellyfin comes last, in Favorites and Favorite Music.
 - A film or an episode opens its page first: title, description, Resume and From the start. Nothing plays before you press.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
 - Login with Quick Connect or a password. It is kept until you log out.

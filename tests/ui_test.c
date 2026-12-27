@@ -98,14 +98,20 @@ static void story(const char *server_, const char *name, const char *pass)
   check("back stops the film", tap(H_BACK, -1, -1) == UI_STOP && !player_open && depth == 3); run_ms(200); tap(H_BACK, -1, -1); run_ms(200); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(300);
   /* music */
   home = top(); int album = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Music")) album = i;
-  for (int i = 0; i < 4; i++) swipe(400, 800, 400, 400); run_ms(2500);
   int tv = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "TV Shows")) tv = i;
+  for (int i = 0; i < 12 && !(home->y > 100 && find_spot(H_CARD, tv, 0)); i++) { swipe(400, 700, 400, 550); run_ms(1500); }      /* down, until the shows are in sight */
   s0 = started; float down = home->y; tap(H_CARD, tv, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 0); until(filled, 20000); run_ms(250);
   check("an episode has a page too, and does not play by itself", depth == 3 && top()->fill == FILL_MOVIE && top()->about.type == T_EPISODE && started == s0 && !player_open && find_spot(H_PLAY, -1, -1));
   tap(H_PLAY, -1, -1); check("play plays it", started == s0 + 1 && ui_queue[0].type == T_EPISODE); tap(H_BACK, -1, -1); check("back leads to its page", !player_open && depth == 3); run_ms(400); tap(H_BACK, -1, -1); run_ms(250); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(600); home = top(); check("home is where it was left", down > 100 && home->y == down);
   tap(H_CARD, album, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 1);
   check("a song brings the whole album", ui_count == 3 && ui_at == 1 && fake.sound_only); tap(H_NEXT, -1, -1); check("the next one, then no more", ui_at == 2 && !fake.next); run_ms(50); check("no button for more", !find_spot(H_NEXT, -1, -1));
   tap(H_BACK, -1, -1); check("music goes on under the pages", fake.show == SHOW_PAUSE && !player_open); run_ms(50); tap(H_TOGGLE, -1, -1); check("and is paused there", fake.show == SHOW_PLAY); tap(H_OPEN_PLAYER, -1, -1); check("and opened again", player_open); tap(H_STOP, -1, -1); check("and stopped", fake.show == SHOW_NOTHING); run_ms(300);
+  /* starred */
+  while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
+  home = top(); int fav = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Favorite Music")) fav = i;
+  for (int i = 0; i < 16 && !find_spot(H_CARD, fav, 0); i++) { swipe(400, 700, 400, 550); run_ms(1500); }
+  check("Favorites are the last rows of home", fav == home->rows - 1 && str_eq(home->r[fav - 1].title, "Favorites"));
+  tap(H_CARD, fav, 0); until(filled, 20000); run_ms(250); check("a starred album opens", depth == 2 && top()->fill == FILL_ALBUM && top()->r[0].count == 3);
   /* settings, from wherever the home page has been scrolled to */
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
   int opened = 0;

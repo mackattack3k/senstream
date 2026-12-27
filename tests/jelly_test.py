@@ -186,6 +186,7 @@ if "JELLY" in os.environ:
     names = lambda r: [r.items[i].name.decode() for i in range(r.count)]
     home = page(0); rows = {home.r[i].title.decode(): home.r[i] for i in range(home.rows)}; print("      ", {k: r.count for k, r in rows.items()})
     check("home has the libraries: films, series, music", home.loaded and [k for k in rows if k in ("Movies", "TV Shows", "Music")] == ["Movies", "TV Shows", "Music"], list(rows))
+    check("starred things have rows of their own, after the libraries", list(rows)[-2:] == ["Favorites", "Favorite Music"] and names(rows["Favorites"]) == ["Sista Färjan (2019)"] and names(rows["Favorite Music"]) == ["Sine of the Times"] and rows["Favorite Music"].shape == 1, list(rows))
     check("shapes", (rows["Movies"].shape, rows["Music"].shape) == (0, 1)); check("every one has a picture", all(rows["Movies"].items[i].art for i in range(rows["Movies"].count)))
     lib_ = Item(); lib_.id = rows["Movies"].parent; g = page(1, lib_); check("the whole library", g.r[0].count == 8 == g.r[0].total, (g.r[0].count, g.r[0].total)); print("      ", names(g.r[0]))
     film = next(g.r[0].items[i] for i in range(8) if "Blå" in g.r[0].items[i].name.decode()); check("Swedish letters", film.name.decode().startswith("Blå Timmen")); m = page(4, film); check("a film's own page", m.loaded and m.about.length > 50000, m.error)
