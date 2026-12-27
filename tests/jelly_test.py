@@ -194,9 +194,9 @@ if "JELLY" in os.environ:
     print("---- streams")
     h = lib.http_new(None); nxt = Item(); eps = sp.r[0]
     check("the next episode", lib.jelly_next(h, C.byref(eps.items[0]), C.byref(nxt)) == 1 and nxt.id == eps.items[1].id); check("none after the last", lib.jelly_next(h, C.byref(eps.items[eps.count - 1]), C.byref(nxt)) == 0)
-    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_auth.argtypes = [C.c_char_p, C.c_int]
+    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_login.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
     def stream(item, frm, name, most=1 << 30):
-        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); lib.jelly_auth(auth, 400); x = Server(); lib.jelly_server(C.byref(x)); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
+        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); x = Server(); lib.jelly_login(C.byref(x), auth, 400); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
         while len(d) < most:
             r = lib.http_read(h, b, 65536, 10000)
             if r <= 0: break

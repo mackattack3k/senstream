@@ -76,7 +76,7 @@ void jelly_report(int what, const item *i, const char *session, u32 at, int paus
 
 /* for threads of their own, with a connection of their own */
 int jelly_server(server *s);
-const char *jelly_auth(char *out, int cap);            /* the header line that says who we are */
+int jelly_login(server *s, char *auth, int cap);       /* the server and the header line that says who we are, of one login also while it switches. 0: no server */
 /* where to stream it from; 0: it cannot be found out, http_error says why */
 int jelly_stream(http *h, const item *i, u32 from, const char *session, char *path, int cap);
 int jelly_next(http *h, const item *after, item *next);      /* the episode after this one; 0: there is none */

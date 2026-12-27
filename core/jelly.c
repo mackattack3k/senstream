@@ -76,12 +76,20 @@ char login_code[12], login_text[200], login_server[64];
 static void login_fail(const char *why) { os_log("[login] failed: %s", why); str_copy(login_text, sizeof login_text, why); login_state = LOGIN_FAILED; }
 
 int jelly_server(server *s) { int ok = server_parse(s, g_set.address); s->check = g_set.check; return ok; }
-const char *jelly_auth(char *out, int cap)
+static const char *jelly_auth(char *out, int cap)
 {
   int n = fmt(out, cap, "Authorization: MediaBrowser Client=\"Senstream\", Device=\"Volvo\", DeviceId=\"%s\", Version=\"" APP_VERSION "\"", g_set.device);
   if (g_set.token[0]) n += fmt(out + n, cap - n, ", Token=\"%s\"", g_set.token);
   fmt(out + n, cap - n, "\r\n");
   return out;
+}
+int jelly_login(server *s, char *auth, int cap)
+{
+  os_lock(LOCK_LOGIN);
+  int ok = jelly_server(s);
+  jelly_auth(auth, cap);
+  os_unlock(LOCK_LOGIN);
+  return ok;
 }
 static u8 *ask(http *h, const char *method, const char *path, const char *body, int *status)
 {
@@ -89,9 +97,10 @@ static u8 *ask(http *h, const char *method, const char *path, const char *body, 
   server s;
   u32 n;
   if (status) *status = -1;
-  if (!jelly_server(&s)) return 0;
-  int code = -1, known = g_set.token[0];
-  u8 *r = http_all(h, &s, method, path, jelly_auth(auth, sizeof auth), body, 4u << 20, &n, &code);
+  int known = g_set.token[0];
+  if (!jelly_login(&s, auth, sizeof auth)) return 0;
+  int code = -1;
+  u8 *r = http_all(h, &s, method, path, auth, body, 4u << 20, &n, &code);
   if (status) *status = code;
   if (code == 401 && known && login_state == LOGIN_IN) login_fail("Your session has expired. Please sign in again.");
   return r;
@@ -304,7 +313,9 @@ void page_free(page *p) { for (int i = 0; i < ROWS; i++) os_free(p->r[i].items);
 
 /* ---- the login ---- */
 volatile int login_switching;
-static void now_using(login *o)                        /* g_set and o change places */
+static volatile int login_gen;                         /* goes up with each change of who uses it */
+static void plain(char *s) { for (; *s; s++) if ((u8)*s < 0x20 || *s == 0x7F) *s = ' '; }      /* a name with a tab or a line in it would break settings.txt */
+static void now_using(login *o)                        /* g_set and o change places; with LOCK_LOGIN */
 {
   login was;
   str_copy(was.address, sizeof was.address, g_set.address); str_copy(was.token, sizeof was.token, g_set.token); str_copy(was.user, sizeof was.user, g_set.user);
@@ -312,12 +323,13 @@ static void now_using(login *o)                        /* g_set and o change pla
   str_copy(g_set.address, sizeof g_set.address, o->address); str_copy(g_set.token, sizeof g_set.token, o->token); str_copy(g_set.user, sizeof g_set.user, o->user);
   str_copy(g_set.name, sizeof g_set.name, o->name); str_copy(g_set.device, sizeof g_set.device, o->device); g_set.check = o->check;
   *o = was;
+  login_gen++;
 }
 static void drop_other(int i) { if (i < 0 || i >= g_other_count) return; memmove(&g_others[i], &g_others[i + 1], (size_t)(g_other_count - i - 1) * sizeof *g_others); g_other_count--; }
 static void switch_work(int i)
 {
   if (i >= 0 && i < g_other_count) {
-    now_using(&g_others[i]);
+    os_lock(LOCK_LOGIN); now_using(&g_others[i]); os_unlock(LOCK_LOGIN);
     if (!g_others[i].token[0]) drop_other(i);          /* nobody had signed in yet: an added one that was given up */
     settings_save(); settings_tell();
     os_log("[login] switched to another one, %d others", g_other_count);
@@ -329,9 +341,11 @@ static void add_work(void)
 {
   if (g_set.token[0] && g_other_count < OTHERS) {
     memset(&g_others[g_other_count], 0, sizeof *g_others);
+    os_lock(LOCK_LOGIN);
     now_using(&g_others[g_other_count++]);             /* with an empty one */
     str_copy(g_set.address, sizeof g_set.address, g_others[g_other_count - 1].address); g_set.check = g_others[g_other_count - 1].check;
     new_device(g_set.device);
+    os_unlock(LOCK_LOGIN);
     settings_save();
     os_log("[login] another one can sign in now, %d others", g_other_count);
   }
@@ -343,9 +357,13 @@ static volatile int turn;                              /* goes up with every new
 static int take_login(u8 *t)                           /* what the server says to a login that it accepts */
 {
   jv o = json((char *)t, (u32)strlen((char *)t)), u = json_key(o, "User");
+  os_lock(LOCK_LOGIN);
   json_str(json_key(o, "AccessToken"), g_set.token, sizeof g_set.token);
   json_str(json_key(u, "Id"), g_set.user, sizeof g_set.user);
   json_str(json_key(u, "Name"), g_set.name, sizeof g_set.name);
+  plain(g_set.token); plain(g_set.user); plain(g_set.name);
+  login_gen++;
+  os_unlock(LOCK_LOGIN);
   if (!g_set.token[0]) return 0;
   for (int i = g_other_count - 1; i >= 0; i--) if (str_eq(g_others[i].user, g_set.user) && str_eq(g_others[i].address, g_set.address)) drop_other(i);
   settings_save();
@@ -423,7 +441,7 @@ static void password_work(http *h, char *name, char *password)
 
 /* ---- the worker ---- */
 enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT, JOB_SWITCH, JOB_ADD };
-typedef struct { int what; page *p; char text[640]; } job;
+typedef struct { int what, gen; page *p; char text[640]; } job;      /* gen: login_gen when it was put */
 #define JOBS 16
 static job jobs[JOBS];
 static u32 jobs_in, jobs_out;
@@ -432,7 +450,7 @@ static void put(int what, page *p, const char *a, const char *b)
   os_lock(LOCK_JOBS);
   if (jobs_in - jobs_out < JOBS) {
     job *j = &jobs[jobs_in++ % JOBS];
-    j->what = what; j->p = p;
+    j->what = what; j->p = p; j->gen = login_gen;
     str_copy(j->text, 256, a ? a : "");
     str_copy(j->text + 256, sizeof j->text - 256, b ? b : "");
   } else { os_log("[jelly] too much to do at once, job %d is dropped", what); if (p) p->busy = 0; }
@@ -456,12 +474,12 @@ static void work(http *h, job *j)
     os_lock(LOCK_UI); p->loaded = ok || (p->fill == FILL_MOVIE && p->loaded); p->more = 0; p->busy = 0; os_unlock(LOCK_UI);
   } else if (j->what == JOB_CONNECT) connect_work(h, str_int(j->text, 0));
   else if (j->what == JOB_PASSWORD) password_work(h, j->text, j->text + 256);
-  else if (j->what == JOB_REPORT) os_free(ask(h, "POST", j->text, j->text + 256, 0));
+  else if (j->what == JOB_REPORT) { if (j->gen == login_gen) os_free(ask(h, "POST", j->text, j->text + 256, 0)); else os_log("[jelly] a report of the one before is not sent"); }
   else if (j->what == JOB_SWITCH) switch_work(str_int(j->text, -1));
   else if (j->what == JOB_ADD) add_work();
   else {
     os_free(ask(h, "POST", "/Sessions/Logout", 0, 0));
-    g_set.token[0] = g_set.user[0] = g_set.name[0] = 0;
+    os_lock(LOCK_LOGIN); g_set.token[0] = g_set.user[0] = g_set.name[0] = 0; login_gen++; os_unlock(LOCK_LOGIN);
     os_log("[login] logged out");
     if (g_other_count) { login_switching = 1; switch_work(0); return; }      /* the next one who is signed in */
     settings_save();
