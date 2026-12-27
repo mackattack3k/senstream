@@ -17,14 +17,15 @@ static int tile;
 static volatile int moving = 1;
 static u32 now, gone;                                  /* this frame's time, and ms since the last one */
 static ui_player pl;
-static int player_open, settings_open, typing_login, other_server;
+static int player_open, settings_open, users_open, typing_login, other_server, on_search;      /* on_search: the page on top is a search */
 static u32 touched;                                    /* the controls over a film stay for a while after a touch */
 
 static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endorsed by the Jellyfin team.";
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
-  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SHUFFLE, H_NOTHING };
+  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
+  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -78,7 +79,8 @@ static page *new_page(int fill, const item *about)
   if (!p) return 0;
   p->fill = fill;
   if (about) p->about = *about;
-  jelly_fill(p);
+  if (fill == FILL_SEARCH && !p->about.name[0]) p->loaded = 1;      /* nothing asked yet */
+  else jelly_fill(p);
   return p;
 }
 static void open_page(int fill, const item *about)
@@ -89,9 +91,13 @@ static void open_page(int fill, const item *about)
 static void close_pages(void) { while (depth) throw_away(stack[--depth]); throw_away(home_next); home_next = 0; }
 
 /* ---- typing ---- */
-static char address[160], user[48], password[96];
-static int field, shift, signs;                        /* field 0: address, 1: user, 2: password */
-static char *field_text(int *cap) { *cap = field == 0 ? (int)sizeof address : field == 1 ? (int)sizeof user : (int)sizeof password; return field == 0 ? address : field == 1 ? user : password; }
+static char address[160], user[48], password[96], words[100];
+static int field, shift, signs;                        /* field 0: address, 1: user, 2: password, 3: what to search for, 4: none */
+static char *field_text(int *cap)
+{
+  *cap = field == 0 ? (int)sizeof address : field == 1 ? (int)sizeof user : field == 2 ? (int)sizeof password : (int)sizeof words;
+  return field == 0 ? address : field == 1 ? user : field == 2 ? password : words;
+}
 static const char *const KEYS[3][4] = {
   { "1234567890", "qwertyuiop\xC3\xA5", "asdfghjkl\xC3\xB6\xC3\xA4", "zxcvbnm.-/" },
   { "1234567890", "QWERTYUIOP\xC3\x85", "ASDFGHJKL\xC3\x96\xC3\x84", "ZXCVBNM.-/" },
@@ -103,6 +109,7 @@ static void type(int key)
   int cap, n;
   char *t = field_text(&cap);
   n = (int)strlen(t);
+  if (field > 3) return;
   if (key == K_SHIFT) { shift = !shift; return; }
   if (key == K_SIGNS) { signs = !signs; return; }
   if (key == K_DELETE) { while (n && ((u8)t[n - 1] & 0xC0) == 0x80) n--; if (n) n--; t[n] = 0; return; }
@@ -115,6 +122,13 @@ static void type(int key)
 
 /* ---- what a press does ---- */
 static int start_one(const item *i, u32 from) { ui_queue[0] = *i; ui_count = 1; ui_at = 0; ui_from = from; player_open = 1; touched = now; return UI_START; }
+static int start_picked(const page *p, u32 from)       /* a film's page: with the tracks picked on it */
+{
+  item i = p->about;
+  if (p->sound_count) i.pick_sound = p->sounds[p->sound_at].index + 1;
+  if (p->sub_count) i.pick_subs = p->sub_at < 0 ? -1 : p->subs[p->sub_at].index + 1;
+  return start_one(&i, from);
+}
 static int open_item(const item *i, const row *r, int index)
 {
   if (i->type == T_SONG && r && r->shape == SHAPE_LIST) {      /* the songs of the list from here on; a playlist may have films in it too */
@@ -137,19 +151,21 @@ static int open_item(const item *i, const row *r, int index)
 }
 static void set(int which, int by)
 {
-  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay };
-  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0 };
+  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video };
+  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0, 2 };
   if (which == 5) { int d = *v[5] + 25 * by; if (d >= -300 && d <= 500) *v[5] = d; }
   else *v[which] = (*v[which] + by + count[which]) % count[which];
   settings_save(); settings_tell();
+  if (which == 6) os_log("[settings] video while driving is turned %s", g_set.drive_video ? "on" : "off");
 }
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
-  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop", [H_SHUFFLE] = "shuffle" };
+  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
+  [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding", [H_TRACK] = "a track", [H_PLAYED] = "played", [H_SHUFFLE] = "shuffle" };
 static int act(const spot *s)
 {
-  if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : "");
+  if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : users_open ? ", in the users" : "");
   page *p = depth ? stack[depth - 1] : 0;
   switch (s->id) {
   case H_FULL: return UI_FULL;
@@ -158,13 +174,31 @@ static int act(const spot *s)
     page_since = now;
     if (player_open) { player_open = 0; return pl.show != SHOW_NOTHING && !pl.sound_only ? UI_STOP : UI_NOTHING; }
     if (settings_open) settings_open = 0;
-    else if (depth > 1) throw_away(stack[--depth]);
+    else if (users_open) users_open = 0;
+    else if (depth > 1) {
+      throw_away(stack[--depth]);
+      if (stack[depth - 1]->fill == FILL_SEARCH) { str_copy(words, sizeof words, stack[depth - 1]->about.name); field = 4; }      /* its own words again, after a search further in */
+    }
     break;
   case H_CARD: if (p && !(p->busy && !p->loaded) && s->a < p->rows && s->b < p->r[s->a].count) return open_item(&p->r[s->a].items[s->b], &p->r[s->a], s->b); break;
   case H_ALL: if (p && s->a < p->rows) { item l; memset(&l, 0, sizeof l); l.type = T_FOLDER; str_copy(l.id, sizeof l.id, p->r[s->a].parent); str_copy(l.name, sizeof l.name, p->r[s->a].title); l.number = p->r[s->a].shape; open_page(FILL_GRID, &l); } break;
   case H_AGAIN: if (p && !p->busy) { int f = p->fill; item a = p->about; throw_away(p); depth--; open_page(f, &a); } break;
-  case H_PLAY: if (p) return start_one(&p->about, p->about.at); break;
-  case H_PLAY_START: if (p) return start_one(&p->about, 0); break;
+  case H_PLAY: if (p) return start_picked(p, p->about.at); break;
+  case H_PLAY_START: if (p) return start_picked(p, 0); break;
+  case H_TRACK:                                        /* the next one; subtitles go round through none */
+    if (p && s->a == 0 && p->sound_count) p->sound_at = (p->sound_at + 1) % p->sound_count;
+    if (p && s->a == 1 && p->sub_count) p->sub_at = p->sub_at + 1 >= p->sub_count ? -1 : p->sub_at + 1;
+    break;
+  case H_PLAYED:                                       /* shown at once; the server forgets where it was seen to, either way */
+    if (p && p->loaded) {
+      p->about.played = !p->about.played; p->about.at = 0; jelly_played(&p->about);
+      for (int d = 0; d < depth - 1; d++)               /* its card on the pages under it, too */
+        for (int k = 0; k < stack[d]->rows; k++)
+          for (int i = 0; i < stack[d]->r[k].count; i++)
+            if (str_eq(stack[d]->r[k].items[i].id, p->about.id)) { stack[d]->r[k].items[i].played = p->about.played; stack[d]->r[k].items[i].at = 0; }
+      if (!home_next && login_state == LOGIN_IN) home_next = new_page(FILL_HOME, 0);      /* Continue Watching and Next Up change */
+    }
+    break;
   case H_SHUFFLE:                                      /* the songs of the list, mixed */
     if (p && p->loaded && p->rows) {
       u32 r[1];
@@ -177,7 +211,7 @@ static int act(const spot *s)
     }
     break;
   case H_KEY: type(s->a); break;
-  case H_FIELD: field = s->a; break;
+  case H_FIELD: field = s->a; if (field == 3) shift = signs = 0; break;
   case H_CHECK: g_set.check = !g_set.check; break;
   case H_CONNECT: str_copy(g_set.address, sizeof g_set.address, address); other_server = 0; typing_login = 0; jelly_connect(); break;
   case H_USE_PASSWORD: jelly_cancel(); typing_login = 1; field = 1; shift = signs = 0; break;
@@ -199,6 +233,16 @@ static int act(const spot *s)
   case H_NEXT: touched = now; return UI_NEXT;
   case H_OPEN_PLAYER: player_open = 1; touched = now; break;
   case H_STOP: player_open = 0; return UI_STOP;
+  case H_USERS: users_open = 1; page_since = now; break;
+  case H_USER: case H_ADD_USER: case H_CANCEL_ADD:     /* the pages and pictures were someone else's */
+    users_open = settings_open = player_open = 0; close_pages(); art_forget();
+    if (s->id == H_ADD_USER) { typing_login = other_server = 0; str_copy(address, sizeof address, g_set.address); jelly_add(); }
+    else jelly_switch(s->id == H_USER ? s->a : g_other_count - 1);
+    return UI_STOP;
+  case H_SEARCH: users_open = 0; words[0] = 0; field = 3; shift = signs = 0; open_page(FILL_SEARCH, 0); break;
+  case H_FIND:
+    if (p && p->fill == FILL_SEARCH && words[0]) { item a; memset(&a, 0, sizeof a); str_copy(a.name, sizeof a.name, words); throw_away(p); depth--; open_page(FILL_SEARCH, &a); field = 4; }
+    break;
   default: break;
   }
   return UI_NOTHING;
@@ -307,10 +351,18 @@ static float header(const char *title, int back)       /* gives where the page b
     for (int i = 0; i < 3; i++) { float y = cy + (float)(i - 1) * 10; d_box(right - 38, y - 1.5f, 32, 3, 1.5f, p > 0 ? BLUE : INK, 0.9f); d_box(right - 38 + KNOB[i], y - 4.5f, 9, 9, 4.5f, p > 0 ? BLUE : INK, 1); }
     right -= 64;
   }
-  if (!back && g_set.name[0]) {                        /* the home page says who is signed in */
+  if (!settings_open && !on_search && !tile) {         /* a ring with a handle; not in the small place, which has no room for the keyboard */
+    float p = hot(H_SEARCH, 0, 0, right - 50, py, 58, h);
+    u32 ink = p > 0 ? BLUE : INK;
+    d_box(right - 38, cy - 15, 24, 24, 12, ink, 1); d_box(right - 34.5f, cy - 11.5f, 17, 17, 8.5f, BACK, 1);
+    for (int i = 0; i < 4; i++) d_box(right - 18 + (float)i * 2.5f, cy + 5 + (float)i * 2.5f, 5, 5, 2.5f, ink, 1);
+    right -= 60;
+  }
+  if (!back && g_set.name[0]) {                        /* the home page says who is signed in, and leads to the others */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
-    d_text(SMALL, right - w, cy + 7, g_set.name, 220, DIM, 1); right -= w + 16;
+    float p = hot(H_USERS, 0, 0, right - w - 12, py, w + 24, h);
+    d_text(SMALL, right - w, cy + 7, g_set.name, 220, p > 0 ? BLUE : DIM, 1); right -= w + 16;
   }
   d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
   return py + h;
@@ -359,6 +411,7 @@ static float about(page *p, float y)                   /* what is at the top of 
   float by = y + h - 60;
   if (by < ty + 20) by = ty + 20;
   if (wide) { by = y + h + 28; tx = x; }               /* under the picture: there is no room beside it */
+  float bx = tx, ex;
   if (i->at) {
     static const char again[] = "Play from beginning";
     clock_text(l, sizeof l, i->at); fmt(t, sizeof t, "Resume from %s", l);
@@ -366,8 +419,30 @@ static float about(page *p, float y)                   /* what is at the top of 
     button(H_PLAY, 0, tx, by, a, 60, t, 1);
     if (tx + a + 12 + b > px + pw - EDGE) { tx -= a + 12; by += 72; }      /* no room beside it: under it */
     button(H_PLAY_START, 0, tx + a + 12, by, b, 60, again, 0);
-  } else button(H_PLAY, 0, tx, by, 200, 60, "Play", 1);
-  y = by + 60 + 44;
+    ex = tx + a + 12 + b;
+  } else { button(H_PLAY, 0, tx, by, 200, 60, "Play", 1); ex = tx + 200; }
+  if (p->loaded) {
+    const char *s = i->played ? "Played" : "Mark played";
+    float c = d_width(NORMAL, s) + 40;
+    if (ex + 12 + c > px + pw - EDGE) { ex = bx - 12; by += 72; }
+    button(H_PLAYED, 0, ex + 12, by, c, 60, s, i->played);
+  }
+  y = by + 60 + 30;
+  if (p->loaded && (p->sound_count > 1 || p->sub_count)) {      /* only when there is something to pick */
+    static const char *const NAME[2] = { "Audio", "Subtitles" };
+    for (int k = 0; k < 2; k++) {
+      if (k == 0 ? p->sound_count < 2 : !p->sub_count) continue;      /* each only when it has something to pick */
+      const char *v = k == 0 ? (p->sound_count ? p->sounds[p->sound_at].name : "") : p->sub_at < 0 ? "Off" : p->subs[p->sub_at].name;
+      float q = hot(H_TRACK, k, 0, x, y, pw - 2 * EDGE, 64);
+      if (q > 0) d_box(x - 8, y + 2, pw - 2 * EDGE + 16, 60, 10, CARD, q);
+      d_text(NORMAL, x, y + 42, NAME[k], 220, INK, 1);
+      d_text(NORMAL, x + 220, y + 42, v[0] ? v : "Default", pw - 2 * EDGE - 220, BLUE, 1);
+      d_box(x, y + 63, pw - 2 * EDGE, 1, 0, LIFT, 0.7f);
+      y += 64;
+    }
+    y += 30;                                           /* the description's first line rises above where it is written */
+  }
+  y += 14;
   n = d_lines(SMALL, x, y, p->text, pw - 2 * EDGE, 30, 40, DIM, 1, 1);
   return y + (float)n * 30;
 }
@@ -403,12 +478,16 @@ static void show_page(page *p, float top, float bottom)
   if (most_of != p) { most_of = p; page_most = 1e9f; }
   roll(&p->y, &p->v, page_most);
   float y = top - (float)(int)p->y + (1 - in) * 30 + 6, start = y;
-  if (!grid && p->fill != FILL_HOME) y = about(p, y + 8);
+  if (!grid && p->fill != FILL_HOME && p->fill != FILL_SEARCH) y = about(p, y + 8);
   if (p->error[0] && !p->busy) {
     int n = d_lines(NORMAL, px + 60, y + 60, p->error, pw - 120, 36, 4, INK, 1, 1);
     button(H_AGAIN, 0, px + pw / 2 - 100, y + 50 + (float)n * 36, 200, 60, "Retry", 0);
   } else if (!usable) dots(px + pw / 2, (y + bottom) / 2, 1);
-  else if (!p->rows || (grid && !p->r[0].count)) { if (p->fill != FILL_MOVIE) centred(NORMAL, px + pw / 2, y + 80, "Nothing here.", pw - 80, DIM, 1); }
+  else if (!p->rows || (grid && !p->r[0].count)) {
+    char t[160];
+    if (p->fill == FILL_SEARCH && p->about.name[0]) { fmt(t, sizeof t, "Sorry! No results found for \"%s\"", p->about.name); d_lines(NORMAL, px + 60, y + 80, t, pw - 120, 36, 3, DIM, 1, 1); }
+    else if (p->fill != FILL_MOVIE && p->fill != FILL_SEARCH) centred(NORMAL, px + pw / 2, y + 80, "Nothing here.", pw - 80, DIM, 1);
+  }
   if (usable || (grid && p->rows)) for (int k = 0; k < p->rows; k++) {
     row *r = &p->r[k];
     if (r->shape == SHAPE_LIST) { for (int i = 0; i < r->count; i++) y = list_row(p, i, y); continue; }
@@ -444,8 +523,8 @@ static float set_row(int which, float y, const char *name, const char *value, in
   float x = px + EDGE, w = pw - 2 * EDGE, r = x + w;
   float q = on < 3 ? hot(H_SET, which, 0, x, y, w, 76) : 0;
   if (q > 0) d_box(x - 8, y + 2, w + 16, 72, 10, CARD, q);
-  d_text(NORMAL, x, y + 47, name, w - 300, INK, 1);
-  if (on < 2) { static float k[6]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
+  d_text(NORMAL, x, y + 47, name, on < 2 ? w - 90 : w - 300, INK, 1);      /* a switch needs less room than a choice */
+  if (on < 2) { static float k[7]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
   else if (on == 2) d_text(NORMAL, r - d_width(NORMAL, value), y + 47, value, 280, BLUE, 1);
   else {
     button(H_LESS, which, r - 270, y + 10, 70, 56, "\xE2\x88\x92", 0); button(H_MORE, which, r - 70, y + 10, 70, 56, "+", 0);
@@ -474,12 +553,35 @@ static void show_settings(float top, float bottom)
   y = set_row(5, y, "Video Delay", t, 3);
   y = set_row(0, y, "Validate certificate", "", g_set.check);
   if (str_find(g_set.address, "http://") == 0) { int n = d_lines(SMALL, px + EDGE, y + 34, "This connection is not secure. Others on the network may be able to read your password.", pw - 2 * EDGE, 28, 3, RED, 1, 1); y += 18 + 28 * (float)n; }
+  y = set_row(6, y, "Allow video while driving (dangerous)", "", g_set.drive_video);
+  { int n = d_lines(SMALL, px + EDGE, y + 34, "Watching video while driving is dangerous, and against the law in many countries. You are responsible for using this. It turns off when the app starts again.", pw - 2 * EDGE, 28, 4, RED, 1, 1); y += 18 + 28 * (float)n; }
   y += 24;
   button(H_LOGOUT, 0, px + EDGE, y, 220, 60, "Sign Out", 0); button(H_CLIP, 0, px + EDGE + 240, y, 300, 60, "Test clip from USB", 0);
   y += 90;
   d_text(SMALL, px + EDGE, y + 10, "Senstream " APP_VERSION, 400, FAINT, 1);
   d_text(SMALL, px + EDGE, y + 38, UNOFFICIAL, pw - 2 * EDGE, FAINT, 1);
   most = y + 68 - start - (bottom - top);
+}
+
+/* ---- who uses it ---- */
+static void show_users(float top, float bottom)
+{
+  float x = px + EDGE, w = pw - 2 * EDGE, y = top + 12;
+  clip_to(px, top, pw, bottom - top);
+  for (int i = -1; i < g_other_count; i++) {           /* -1: the one using it now */
+    const char *name = i < 0 ? g_set.name : g_others[i].name, *at = i < 0 ? g_set.address : g_others[i].address;
+    float q = i < 0 ? 0 : hot(H_USER, i, 0, x, y, w, 88);
+    if (q > 0) d_box(x - 8, y + 2, w + 16, 84, 10, CARD, q);
+    d_box(x, y + 14, 60, 60, 30, i < 0 ? BLUE : LIFT, 1);
+    char first[8] = { name[0], 0 };
+    for (int k = 1; k < 4 && ((u8)name[k] & 0xC0) == 0x80; k++) first[k] = name[k];      /* the first letter, also when it is two bytes or more */
+    centred(NORMAL, x + 30, y + 54, first, 50, INK, 1);
+    d_text(NORMAL, x + 80, y + 40, name, w - 260, INK, 1); d_text(SMALL, x + 80, y + 70, at, w - 260, DIM, 1);
+    if (i < 0) d_text(SMALL, x + w - d_width(SMALL, "Signed in"), y + 52, "Signed in", 200, BLUE, 1);
+    d_box(x, y + 87, w, 1, 0, LIFT, 0.7f);
+    y += 88;
+  }
+  if (g_other_count < OTHERS) button(H_ADD_USER, 0, x, y + 28, 240, 60, "Add User", 0);
 }
 
 /* ---- setting up ---- */
@@ -511,7 +613,7 @@ static void keyboard(float bottom)
 }
 static void text_field(int which, float y, const char *name, const char *text, const char *example)
 {
-  float x = px + EDGE, w = pw - 2 * EDGE;
+  float x = px + EDGE, w = pw - 2 * EDGE - (which == 3 ? 216 : 0);
   char s[100];
   hot(H_FIELD, which, 0, x, y, w, 96);
   d_text(SMALL, x, y + 20, name, w, DIM, 1);
@@ -526,6 +628,7 @@ static void set_up(void)
   float bottom = py + ph, cx = px + pw / 2, w = pw - 2 * EDGE, y;
   int state = login_state;
   clip_to(px, py, pw, ph);
+  if (!tile && g_other_count && !g_set.token[0]) button(H_CANCEL_ADD, 0, px + pw - EDGE - 160, py + 12, 160, 56, "Cancel", 0);      /* another one is signed in */
   if (tile) {
     centred(BIG, cx, py + 120, "Senstream", w, INK, 1);
     centred(NORMAL, cx, py + 170, "Open in full screen to set up.", w, DIM, 1);
@@ -572,6 +675,18 @@ static void set_up(void)
   d_lines(SMALL, px + EDGE, py + 436, UNOFFICIAL, w - 330, 28, 2, FAINT, 1, 1);
   button(H_CLIP, 0, px + pw - EDGE - 300, py + 414, 300, 60, "Test clip from USB", 0);
   keyboard(bottom);
+}
+
+/* ---- search ---- */
+static void show_search(page *p, float top, float bottom)      /* the field stays where it is; the keyboard is there while it is typed in */
+{
+  int keys = field == 3 && !tile;
+  float end = keys ? bottom - 5 * 66 - 8 : bottom;
+  show_page(p, top + 104, end);
+  clip_to(px, top, pw, bottom - top);
+  text_field(3, top, "", words, "Search");
+  button(H_FIND, 0, px + pw - EDGE - 200, top + 32, 200, 60, "Search", 1);
+  if (keys) keyboard(bottom);
 }
 
 /* ---- the player ---- */
@@ -670,7 +785,8 @@ int ui_frame(u32 ticks, rect *film)
   press = pressed.id ? to(press, 1, 40) : 0;
   int state = drawn_login = login_state, in = state == LOGIN_IN;
   if (player_open) show_player(film);
-  else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } set_up(); }
+  else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }
+  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }
   else {
     if (!depth) { typing_login = other_server = 0; open_page(FILL_HOME, 0); }
     if (home_next && !home_next->busy && !finger.on) {      /* a newer home page takes the place of the old one, where that was */
@@ -680,9 +796,12 @@ int ui_frame(u32 ticks, rect *film)
     float bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : py + ph;
     page *p = depth ? stack[depth - 1] : 0;
     if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
+    on_search = p && p->fill == FILL_SEARCH;
     if (settings_open) show_settings(py + (tile ? 60 : 76), bottom);
+    else if (users_open) show_users(py + (tile ? 60 : 76), bottom);
+    else if (on_search) show_search(p, py + (tile ? 60 : 76), bottom);
     else if (p) show_page(p, py + (tile ? 60 : 76), bottom);
-    header(settings_open ? "Settings" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || depth > 1);
+    header(settings_open ? "Settings" : users_open ? "Users" : on_search ? "Search" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || users_open || depth > 1);
   }
   os_unlock(LOCK_UI);
   return 1;
