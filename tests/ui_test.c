@@ -68,7 +68,17 @@ static void story(const char *server_, const char *name, const char *pass)
   check("then it asks for the server", find_spot(H_CONNECT, -1, -1) != 0);
   while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
   { spot *k = find_spot(H_KEY, 'q', -1); float x = k->x + k->w / 2, y = k->y + k->h / 2;      /* a finger that lands on a key and slides off it */
-    swipe(x, y, x + 3 * k->w, y + 2 * k->h); check("a key types as it is pressed, even if the finger slides off", str_eq(field_text(&cap), "q")); tap(H_KEY, K_DELETE, -1); }
+    float was = *scroll_y;
+    swipe(x, y, x + 3 * k->w, y + 2 * k->h); check("a key types as it is pressed, even if the finger slides off", str_eq(field_text(&cap), "q")); tap(H_KEY, K_DELETE, -1);
+    swipe(x, y, x, y - 300); check("a finger that slides up from a key does not move the page", *scroll_y == was); tap(H_KEY, K_DELETE, -1);
+    spot a = *find_spot(H_KEY, 'a', -1), s = *find_spot(H_KEY, 's', -1);      /* a copy: the spots are drawn again */
+    does(ui_touch(0, (int)(a.x + a.w / 2), (int)(a.y + a.h / 2), t0)); run_ms(30); does(ui_touch(1, (int)(s.x + s.w / 2), (int)(s.y + s.h / 2), t0)); run_ms(30);
+    check("a finger lifted on the next key types only the key it pressed", str_eq(field_text(&cap), "a")); tap(H_KEY, K_DELETE, -1);
+    does(ui_touch(0, (int)(a.x + a.w / 2), (int)(a.y + a.h / 2), t0)); run_ms(30); does(ui_touch(1, -1000, -1000, t0)); run_ms(30);
+    check("a press the screen cancels still types", str_eq(field_text(&cap), "a")); tap(H_KEY, K_DELETE, -1);
+    spot sl = *find_spot(H_KEY, '/', -1);
+    for (int i = 0; i < 2; i++) { does(ui_touch(0, (int)(sl.x + sl.w / 2), (int)(sl.y + sl.h / 2), t0)); run_ms(16); does(ui_touch(1, (int)(sl.x + sl.w / 2), (int)(sl.y + sl.h / 2), t0)); run_ms(16); }
+    check("two quick presses on / give //", str_eq(field_text(&cap), "//")); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1); }
   word(server_); check("the address as it was typed", str_eq(address, server_)); if (!str_eq(address, server_)) printf("      %s\n", address);
   tap(H_CHECK, -1, -1); check("the certificate's check can be turned off", !g_set.check); tap(H_CHECK, -1, -1);
   tap(H_CONNECT, -1, -1); check("a code is shown", until(has_code, 20000)); run_ms(50);
