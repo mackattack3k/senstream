@@ -26,6 +26,7 @@ static int clip_mode, clip_number;
 static item cur;
 static volatile u32 cur_from, origin;                  /* the film's time at which the stream begins, and the stream's own time there */
 static char session[36];
+static int who;                                        /* the login it began under: jelly_who */
 static volatile int started;
 
 /* ---- the time ---- */
@@ -73,9 +74,9 @@ static int fetch_film(http *h)                         /* gives pipe_end */
   static char where[1300];
   char auth[400];
   server s;
-  if (!jelly_server(&s)) return 2;
+  if (!jelly_login(&s, auth, sizeof auth)) return 2;
   if (!jelly_stream(h, &cur, cur_from, session, where, sizeof where)) { str_copy(trouble, sizeof trouble, http_error(h)); return 2; }
-  int status = http_ask(h, &s, "GET", where, jelly_auth(auth, sizeof auth), 0), r;
+  int status = http_ask(h, &s, "GET", where, auth, 0), r;
   if (status != 200) {
     if (status < 0) str_copy(trouble, sizeof trouble, http_error(h)); else fmt(trouble, sizeof trouble, "The server returned an error (%d).", status);
     LOG("[player] the stream does not come: %d", status);
@@ -114,7 +115,7 @@ static void tell_server(int what)
   static u32 told;
   if (!cur.id[0] || (what == REPORT_PROGRESS && GetTickCount() - told < 10000)) return;
   told = GetTickCount();
-  jelly_report(what, &cur, session, film_ms(), player_state == PLAYER_PAUSED);
+  jelly_report(what, &cur, session, film_ms(), player_state == PLAYER_PAUSED, who);
 }
 /* called whenever the reader waits or has read something: is there enough to begin, or to go on? stuck 1: there is no room for more
  * pictures, so sound that has not come by now is not coming; 2: none for more sound */
@@ -211,6 +212,7 @@ static int play(void)
   if (!pipe && !(pipe = ihu_alloc(PIPE))) { text = "Not enough memory to play this."; return WENT_NOTHING; }
   os_random(r, sizeof r);
   for (int i = 0; i < 16; i++) fmt(session + 2 * i, 3, "%02x", (u32)r[i]);
+  who = jelly_who();
   pipe_in = pipe_out = 0; pipe_end = 0; quit = 0;
   tell_at = GetTickCount(); tell_got = 0;
   __atomic_store_n(&fetching, 1, __ATOMIC_RELEASE);
@@ -243,7 +245,7 @@ static int play(void)
   if (halt) went = WENT_STOPPED;
   tell();
   u32 at = film_ms();
-  if (started) { if (went == WENT_ENDED && cur.length) at = cur.length; jelly_report(REPORT_STOP, &cur, session, at, 0); }
+  if (started) { if (went == WENT_ENDED && cur.length) at = cur.length; jelly_report(REPORT_STOP, &cur, session, at, 0, who); }
   quit = 1;
   sound_play(0);
   video_stop();

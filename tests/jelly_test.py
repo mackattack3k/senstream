@@ -194,9 +194,9 @@ if "JELLY" in os.environ:
     print("---- streams")
     h = lib.http_new(None); nxt = Item(); eps = sp.r[0]
     check("the next episode", lib.jelly_next(h, C.byref(eps.items[0]), C.byref(nxt)) == 1 and nxt.id == eps.items[1].id); check("none after the last", lib.jelly_next(h, C.byref(eps.items[eps.count - 1]), C.byref(nxt)) == 0)
-    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_auth.argtypes = [C.c_char_p, C.c_int]
+    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_login.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
     def stream(item, frm, name, most=1 << 30):
-        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); lib.jelly_auth(auth, 400); x = Server(); lib.jelly_server(C.byref(x)); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
+        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); x = Server(); lib.jelly_login(C.byref(x), auth, 400); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
         while len(d) < most:
             r = lib.http_read(h, b, 65536, 10000)
             if r <= 0: break
@@ -207,10 +207,12 @@ if "JELLY" in os.environ:
     st, d = stream(film, 40000, "t2"); i = json.loads(dur(d, "v:0")); check("from 40 s on only the rest comes", 15 < float(i["format"]["duration"]) < 25, i["format"])
     st, d = stream(al.r[0].items[0], 0, "t3"); i = json.loads(dur(d, "a:0")); check("a song: MP3 at 48 kHz", i["streams"][0]["codec_name"] == "mp3" and i["streams"][0]["sample_rate"] == "48000", i)
     print("---- resuming")
-    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int]
+    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int, C.c_int]
     long_ = max((g.r[0].items[i] for i in range(8)), key=lambda x: x.length)
-    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0)
+    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0, lib.jelly_who())
     time.sleep(1.5); again = page(0); check("a film stopped halfway is under Continue Watching, at its place", again.r[0].title == b"Continue Watching" and any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)), [again.r[i].title for i in range(again.rows)])
+    lib.jelly_report(2, C.byref(long_), b"t10", 20000, 0, lib.jelly_who() - 1); time.sleep(1.5); again = page(0)
+    check("a report made under the login before is not sent", any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)))
     print("---- logging out")
     lib.jelly_logout(); check("the login is gone from the disk too", until(lambda: state() == 0) and tok.decode() not in open(TMP + "/settings.txt").read())
     try: api("GET", "/Users/Me", token=tok.decode()); gone = False

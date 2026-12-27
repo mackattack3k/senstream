@@ -16,6 +16,11 @@ typedef struct {
   int drive_video;                                     /* 1: films also while driving. Dangerous; not kept, so off at every start */
 } settings;
 extern settings g_set;
+/* the other people signed in on this unit; g_set has the one using it now */
+typedef struct { char address[160], token[80], user[40], name[48], device[40]; int check; } login;
+#define OTHERS 3
+extern login g_others[OTHERS];
+extern int g_other_count;
 void settings_load(void);
 void settings_save(void);
 void settings_tell(void);                              /* into the log, without server, user and token */
@@ -40,7 +45,7 @@ typedef struct {
   float x, v;                                          /* how far it has been pushed aside */
 } row;
 #define ROWS 16
-enum { FILL_HOME, FILL_GRID, FILL_SERIES, FILL_ALBUM, FILL_MOVIE };
+enum { FILL_HOME, FILL_GRID, FILL_SERIES, FILL_ALBUM, FILL_MOVIE, FILL_SEARCH };      /* FILL_SEARCH: for about.name */
 typedef struct page {
   int kind, fill, busy, loaded, dropped;               /* busy: the worker has it. Its rows are the worker's then, but for a grid that only grows */
   item about;                                          /* what the page is of */
@@ -62,14 +67,18 @@ void jelly_start(void);                                /* the worker */
 void jelly_fill(page *p);
 void jelly_connect(void);                              /* reaches the server at g_set.address and asks for a Quick Connect code */
 void jelly_password(const char *name, const char *password);
-void jelly_logout(void);
+void jelly_logout(void);                               /* then the next one who is signed in, if there is one */
+extern volatile int login_switching;                   /* 1 from jelly_switch until it is done */
+void jelly_switch(int other);                          /* g_others[other] uses it now, and the one before goes to their place */
+void jelly_add(void);                                  /* the one using it goes to g_others, and a new one can sign in */
 void jelly_cancel(void);
 enum { REPORT_START, REPORT_PROGRESS, REPORT_STOP };
-void jelly_report(int what, const item *i, const char *session, u32 at, int paused);
+int jelly_who(void);                                   /* the login used now, as a number that changes with every change of login */
+void jelly_report(int what, const item *i, const char *session, u32 at, int paused, int who);      /* who: jelly_who when it began to play. Sent only with that login */
 
 /* for threads of their own, with a connection of their own */
 int jelly_server(server *s);
-const char *jelly_auth(char *out, int cap);            /* the header line that says who we are */
+int jelly_login(server *s, char *auth, int cap);       /* the server and the header line that says who we are, of one login also while it switches. 0: no server */
 /* where to stream it from; 0: it cannot be found out, http_error says why */
 int jelly_stream(http *h, const item *i, u32 from, const char *session, char *path, int cap);
 int jelly_next(http *h, const item *after, item *next);      /* the episode after this one; 0: there is none */

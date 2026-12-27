@@ -11,6 +11,8 @@ static const struct { const char *name; int *to, from, most; } numbers[] = { { "
   { "quality", &g_set.quality, 0, 2 }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
   { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
+login g_others[OTHERS];
+int g_other_count;
 
 void settings_tell(void)
 {
@@ -22,11 +24,28 @@ void settings_tell(void)
 }
 void settings_save(void)
 {
-  static char t[900];
+  static char t[2400];
   int n = 0;
   for (int i = 0; i < COUNT(texts); i++) n += fmt(t + n, (int)sizeof t - n, "%s=%s\r\n", texts[i].name, texts[i].to);
   for (int i = 0; i < COUNT(numbers); i++) n += fmt(t + n, (int)sizeof t - n, "%s=%d\r\n", numbers[i].name, *numbers[i].to);
+  for (int i = 0; i < g_other_count; i++) { login *o = &g_others[i]; n += fmt(t + n, (int)sizeof t - n, "other=%s\t%s\t%s\t%s\t%s\t%d\r\n", o->address, o->token, o->user, o->name, o->device, o->check); }
   if (!os_save("settings.txt", t, (u32)n)) os_log("[settings] cannot be saved");
+}
+static void new_device(char *d)                        /* each login has a DeviceId of its own: a new login with the same one ends the old */
+{
+  u8 r[12];
+  os_random(r, sizeof r);
+  for (int i = 0; i < 12; i++) fmt(d + 2 * i, 3, "%02x", (u32)r[i]);
+}
+static void read_other(login *o, char *v)              /* address, token, user, name, device and check, a tab between them */
+{
+  char *part[6] = { 0 };
+  int n = 0;
+  for (part[n++] = v; *v && n < 6; v++) if (*v == '\t') { *v = 0; part[n++] = v + 1; }
+  memset(o, 0, sizeof *o);
+  if (n < 6) return;
+  str_copy(o->address, sizeof o->address, part[0]); str_copy(o->token, sizeof o->token, part[1]); str_copy(o->user, sizeof o->user, part[2]);
+  str_copy(o->name, sizeof o->name, part[3]); str_copy(o->device, sizeof o->device, part[4]); o->check = str_int(part[5], 1) != 0;
 }
 void settings_load(void)
 {
@@ -42,15 +61,13 @@ void settings_load(void)
       *v++ = 0;
       for (int i = 0; i < COUNT(texts); i++) if (str_eq(p, texts[i].name)) str_copy(texts[i].to, texts[i].cap, v);
       for (int i = 0; i < COUNT(numbers); i++) if (str_eq(p, numbers[i].name)) { int k = str_int(v, *numbers[i].to); if (k >= numbers[i].from && k <= numbers[i].most) *numbers[i].to = k; }
+      if (str_eq(p, "other") && g_other_count < OTHERS) read_other(&g_others[g_other_count++], v);
     }
     if (!end) break;
     for (p = e + 1; *p == '\n' || *p == '\r'; ) p++;
   }
   os_free(t);
-  if (g_set.device[0]) return;
-  u8 r[12];
-  os_random(r, sizeof r);
-  for (int i = 0; i < 12; i++) fmt(g_set.device + 2 * i, 3, "%02x", (u32)r[i]);
+  if (!g_set.device[0]) new_device(g_set.device);
 }
 
 /* ---- asking ---- */
@@ -59,12 +76,20 @@ char login_code[12], login_text[200], login_server[64];
 static void login_fail(const char *why) { os_log("[login] failed: %s", why); str_copy(login_text, sizeof login_text, why); login_state = LOGIN_FAILED; }
 
 int jelly_server(server *s) { int ok = server_parse(s, g_set.address); s->check = g_set.check; return ok; }
-const char *jelly_auth(char *out, int cap)
+static const char *jelly_auth(char *out, int cap)
 {
   int n = fmt(out, cap, "Authorization: MediaBrowser Client=\"Senstream\", Device=\"Volvo\", DeviceId=\"%s\", Version=\"" APP_VERSION "\"", g_set.device);
   if (g_set.token[0]) n += fmt(out + n, cap - n, ", Token=\"%s\"", g_set.token);
   fmt(out + n, cap - n, "\r\n");
   return out;
+}
+int jelly_login(server *s, char *auth, int cap)
+{
+  os_lock(LOCK_LOGIN);
+  int ok = jelly_server(s);
+  jelly_auth(auth, cap);
+  os_unlock(LOCK_LOGIN);
+  return ok;
 }
 static u8 *ask(http *h, const char *method, const char *path, const char *body, int *status)
 {
@@ -72,9 +97,10 @@ static u8 *ask(http *h, const char *method, const char *path, const char *body, 
   server s;
   u32 n;
   if (status) *status = -1;
-  if (!jelly_server(&s)) return 0;
-  int code = -1, known = g_set.token[0];
-  u8 *r = http_all(h, &s, method, path, jelly_auth(auth, sizeof auth), body, 4u << 20, &n, &code);
+  int known = g_set.token[0];
+  if (!jelly_login(&s, auth, sizeof auth)) return 0;
+  int code = -1;
+  u8 *r = http_all(h, &s, method, path, auth, body, 4u << 20, &n, &code);
   if (status) *status = code;
   if (code == 401 && known && login_state == LOGIN_IN) login_fail("Your session has expired. Please sign in again.");
   return r;
@@ -247,18 +273,99 @@ static int fill_movie(http *h, page *p)
   return 1;
 }
 
+static void url_text(char *out, int cap, const char *s)      /* s in a URL's query: all but letters and digits as %XX */
+{
+  int n = 0;
+  for (; *s && n + 4 < cap; s++) {
+    u8 c = (u8)*s;
+    if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z')) out[n++] = (char)c;
+    else n += fmt(out + n, cap - n, "%%%02x", c);
+  }
+  out[n] = 0;
+}
+static int fill_search(http *h, page *p)               /* one question, then a row for each kind, in the order Jellyfin's own search has */
+{
+  static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
+    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
+  char path[520], words[310];                          /* 99 bytes typed are at most 297 written as %XX, and the rest of the path is under 200 */
+  url_text(words, sizeof words, p->about.name);
+  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
+  u8 *t = ask(h, "GET", path, 0, 0);
+  if (!t) return 0;
+  jv list = json_key(json((char *)t, (u32)strlen((char *)t)), "Items"), it = { 0, 0 };
+  static item one;                                     /* the worker's */
+  for (int k = 0; k < COUNT(KINDS); k++) {
+    int count = 0;
+    for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); count += one.type == KINDS[k].type; }
+    if (!count) continue;
+    row *r = new_row(p, KINDS[k].title, KINDS[k].shape);
+    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) { os_free(t); return 0; }      /* the error and Retry, not "nothing found" */
+    r->cap = count;
+    for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); if (one.type == KINDS[k].type) r->items[r->count++] = one; }
+    r->total = r->count;
+    keep_row(p, r);
+  }
+  os_free(t);
+  return 1;
+}
+
 void page_free(page *p) { for (int i = 0; i < ROWS; i++) os_free(p->r[i].items); os_free(p); }
 
 /* ---- the login ---- */
+volatile int login_switching;
+static volatile int login_gen;                         /* goes up with each change of who uses it */
+static void plain(char *s) { for (; *s; s++) if ((u8)*s < 0x20 || *s == 0x7F) *s = ' '; }      /* a name with a tab or a line in it would break settings.txt */
+static void now_using(login *o)                        /* g_set and o change places; with LOCK_LOGIN */
+{
+  login was;
+  str_copy(was.address, sizeof was.address, g_set.address); str_copy(was.token, sizeof was.token, g_set.token); str_copy(was.user, sizeof was.user, g_set.user);
+  str_copy(was.name, sizeof was.name, g_set.name); str_copy(was.device, sizeof was.device, g_set.device); was.check = g_set.check;
+  str_copy(g_set.address, sizeof g_set.address, o->address); str_copy(g_set.token, sizeof g_set.token, o->token); str_copy(g_set.user, sizeof g_set.user, o->user);
+  str_copy(g_set.name, sizeof g_set.name, o->name); str_copy(g_set.device, sizeof g_set.device, o->device); g_set.check = o->check;
+  *o = was;
+  login_gen++;
+}
+static void drop_other(int i) { if (i < 0 || i >= g_other_count) return; memmove(&g_others[i], &g_others[i + 1], (size_t)(g_other_count - i - 1) * sizeof *g_others); g_other_count--; }
+static void switch_work(int i)
+{
+  if (i >= 0 && i < g_other_count) {
+    os_lock(LOCK_LOGIN); now_using(&g_others[i]); os_unlock(LOCK_LOGIN);
+    if (!g_others[i].token[0]) drop_other(i);          /* nobody had signed in yet: an added one that was given up */
+    settings_save(); settings_tell();
+    os_log("[login] switched to another one, %d others", g_other_count);
+    login_state = g_set.token[0] ? LOGIN_IN : LOGIN_NONE;
+  }
+  login_switching = 0;
+}
+static void add_work(void)
+{
+  if (g_set.token[0] && g_other_count < OTHERS) {
+    memset(&g_others[g_other_count], 0, sizeof *g_others);
+    os_lock(LOCK_LOGIN);
+    now_using(&g_others[g_other_count++]);             /* with an empty one */
+    str_copy(g_set.address, sizeof g_set.address, g_others[g_other_count - 1].address); g_set.check = g_others[g_other_count - 1].check;
+    new_device(g_set.device);
+    os_unlock(LOCK_LOGIN);
+    settings_save();
+    os_log("[login] another one can sign in now, %d others", g_other_count);
+  }
+  login_state = g_set.token[0] ? LOGIN_IN : LOGIN_NONE;
+  login_switching = 0;
+}
 static volatile int turn;                              /* goes up with every new try and every cancel: an older one ends */
 
 static int take_login(u8 *t)                           /* what the server says to a login that it accepts */
 {
   jv o = json((char *)t, (u32)strlen((char *)t)), u = json_key(o, "User");
+  os_lock(LOCK_LOGIN);
   json_str(json_key(o, "AccessToken"), g_set.token, sizeof g_set.token);
   json_str(json_key(u, "Id"), g_set.user, sizeof g_set.user);
   json_str(json_key(u, "Name"), g_set.name, sizeof g_set.name);
+  plain(g_set.token); plain(g_set.user); plain(g_set.name);
+  login_gen++;
+  os_unlock(LOCK_LOGIN);
   if (!g_set.token[0]) return 0;
+  for (int i = g_other_count - 1; i >= 0; i--) if (str_eq(g_others[i].user, g_set.user) && str_eq(g_others[i].address, g_set.address)) drop_other(i);
   settings_save();
   os_log("[login] done, and kept");
   settings_tell();
@@ -333,33 +440,34 @@ static void password_work(http *h, char *name, char *password)
 }
 
 /* ---- the worker ---- */
-enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT };
-typedef struct { int what; page *p; char text[640]; } job;
+enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT, JOB_SWITCH, JOB_ADD };
+typedef struct { int what, gen; page *p; char text[640]; } job;      /* gen: login_gen when it was put */
 #define JOBS 16
 static job jobs[JOBS];
 static u32 jobs_in, jobs_out;
-static void put(int what, page *p, const char *a, const char *b)
+static void put_as(int what, page *p, const char *a, const char *b, int gen)
 {
   os_lock(LOCK_JOBS);
   if (jobs_in - jobs_out < JOBS) {
     job *j = &jobs[jobs_in++ % JOBS];
-    j->what = what; j->p = p;
+    j->what = what; j->p = p; j->gen = gen;
     str_copy(j->text, 256, a ? a : "");
     str_copy(j->text + 256, sizeof j->text - 256, b ? b : "");
   } else { os_log("[jelly] too much to do at once, job %d is dropped", what); if (p) p->busy = 0; }
   os_unlock(LOCK_JOBS);
 }
+static void put(int what, page *p, const char *a, const char *b) { put_as(what, p, a, b, login_gen); }
 
 static void work(http *h, job *j)
 {
   if (j->what == JOB_FILL) {
     page *p = j->p;
-    static const char *const NAMES[] = { "home", "library", "series", "album", "film" };
+    static const char *const NAMES[] = { "home", "library", "series", "album", "film", "search" };
     int ok = 1, things = 0;
     u32 t = os_ticks();
     p->error[0] = 0;
     if (!p->dropped) {
-      ok = p->fill == FILL_HOME ? fill_home(h, p) : p->fill == FILL_GRID ? fill_grid(h, p) : p->fill == FILL_SERIES ? fill_series(h, p) : p->fill == FILL_ALBUM ? fill_album(h, p) : fill_movie(h, p);
+      ok = p->fill == FILL_HOME ? fill_home(h, p) : p->fill == FILL_GRID ? fill_grid(h, p) : p->fill == FILL_SERIES ? fill_series(h, p) : p->fill == FILL_ALBUM ? fill_album(h, p) : p->fill == FILL_SEARCH ? fill_search(h, p) : fill_movie(h, p);
       if (!ok) str_copy(p->error, sizeof p->error, http_error(h));
       for (int i = 0; i < p->rows; i++) things += p->r[i].count;
       os_log("[jelly] page %s: %s after %u ms, %d rows with %d things%s%s", NAMES[p->fill], ok ? "filled" : "failed", os_ticks() - t, p->rows, things, ok ? "" : ": ", ok ? "" : p->error);
@@ -367,13 +475,17 @@ static void work(http *h, job *j)
     os_lock(LOCK_UI); p->loaded = ok || (p->fill == FILL_MOVIE && p->loaded); p->more = 0; p->busy = 0; os_unlock(LOCK_UI);
   } else if (j->what == JOB_CONNECT) connect_work(h, str_int(j->text, 0));
   else if (j->what == JOB_PASSWORD) password_work(h, j->text, j->text + 256);
-  else if (j->what == JOB_REPORT) os_free(ask(h, "POST", j->text, j->text + 256, 0));
+  else if (j->what == JOB_REPORT) { if (j->gen == login_gen)      /* login_gen only changes on this thread: it cannot change before ask() is done */
+ os_free(ask(h, "POST", j->text, j->text + 256, 0)); else os_log("[jelly] a report of the one before is not sent"); }
+  else if (j->what == JOB_SWITCH) switch_work(str_int(j->text, -1));
+  else if (j->what == JOB_ADD) add_work();
   else {
     os_free(ask(h, "POST", "/Sessions/Logout", 0, 0));
-    g_set.token[0] = g_set.user[0] = g_set.name[0] = 0;
+    os_lock(LOCK_LOGIN); g_set.token[0] = g_set.user[0] = g_set.name[0] = 0; login_gen++; os_unlock(LOCK_LOGIN);
+    os_log("[login] logged out");
+    if (g_other_count) { login_switching = 1; switch_work(0); return; }      /* the next one who is signed in */
     settings_save();
     login_state = LOGIN_NONE;
-    os_log("[login] logged out");
   }
 }
 static void worker(void *unused)
@@ -397,15 +509,18 @@ void jelly_cancel(void) { turn++; login_state = LOGIN_NONE; }
 void jelly_connect(void) { char t[12]; fmt(t, sizeof t, "%d", ++turn); login_state = LOGIN_WORKING; put(JOB_CONNECT, 0, t, 0); }
 void jelly_password(const char *n, const char *p) { turn++; login_state = LOGIN_WORKING; put(JOB_PASSWORD, 0, n, p); }
 void jelly_logout(void) { login_state = LOGIN_WORKING; put(JOB_LOGOUT, 0, 0, 0); }
+void jelly_switch(int other) { char t[12]; fmt(t, sizeof t, "%d", other); turn++; login_switching = 1; put(JOB_SWITCH, 0, t, 0); }
+void jelly_add(void) { turn++; login_switching = 1; put(JOB_ADD, 0, 0, 0); }
 
-void jelly_report(int what, const item *i, const char *session, u32 at, int paused)
+int jelly_who(void) { return login_gen; }
+void jelly_report(int what, const item *i, const char *session, u32 at, int paused, int who)
 {
   char body[384], ticks[16];
   if (!i->id[0]) return;
   fmt(ticks, sizeof ticks, at ? "%u0000" : "0", at);   /* 10000 to a ms */
   fmt(body, sizeof body, "{\"ItemId\":\"%s\",\"MediaSourceId\":\"%s\",\"PlaySessionId\":\"%s\",\"PositionTicks\":%s,\"IsPaused\":%s,\"CanSeek\":true,\"PlayMethod\":\"Transcode\"}",
       i->id, i->id, session, ticks, paused ? "true" : "false");
-  put(JOB_REPORT, 0, what == REPORT_START ? "/Sessions/Playing" : what == REPORT_STOP ? "/Sessions/Playing/Stopped" : "/Sessions/Playing/Progress", body);
+  put_as(JOB_REPORT, 0, what == REPORT_START ? "/Sessions/Playing" : what == REPORT_STOP ? "/Sessions/Playing/Stopped" : "/Sessions/Playing/Progress", body, who);
 }
 
 /* ---- streams ---- */
