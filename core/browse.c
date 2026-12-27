@@ -371,7 +371,10 @@ static float list_row(page *p, int k, float y)
   if (q > 0) d_box(x - 8, y + 2, w + 16, 64, 10, CARD, q);
   fmt(t, sizeof t, "%d", i->number && p->about.type != T_PLAYLIST ? i->number : k + 1);
   d_text(SMALL, x + 4, y + 42, t, 40, FAINT, 1);
-  d_text(NORMAL, x + 52, y + 43, i->name, w - 150, on ? BLUE : INK, 1);
+  if (p->about.type == T_PLAYLIST && i->sub[0]) {      /* songs of many: who it is by, too */
+    d_text(NORMAL, x + 52, y + 32, i->name, w - 150, on ? BLUE : INK, 1);
+    d_text(SMALL, x + 52, y + 57, i->sub, w - 150, DIM, 1);
+  } else d_text(NORMAL, x + 52, y + 43, i->name, w - 150, on ? BLUE : INK, 1);
   clock_text(t, sizeof t, i->length);
   d_text(SMALL, x + w - 4 - d_width(SMALL, t), y + 42, t, 90, DIM, 1);
   d_box(x, y + 67, w, 1, 0, LIFT, 0.7f);
