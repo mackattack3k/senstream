@@ -1,9 +1,29 @@
 # Senstream, a Jellyfin client
 
-A Jellyfin player for the Volvo Sensus head unit **IHU 3.2** (Windows CE 7, ARM), installed through aaayd's Homebrew. For use while parked.
+Films, shows and music from your own Jellyfin server, on the full screen of Volvo Sensus head units with software 3.2.
+Films play while parked; music plays on while you drive. It is an app of its own and changes nothing in the car's system.
 
-**This is an unofficial app.** It is not made, supported or endorsed by the Jellyfin team or by Volvo. Please do not ask the Jellyfin project
-for help with it.
+> [!CAUTION]
+> **Installing unofficial software can permanently damage your car's head unit.** This software is provided as is, with no warranty. You use it entirely at your own risk, and the authors accept no responsibility for any damage.
+>
+> **It is for the IHU 3.2 only.** It uses the video decoder of the 3.2; a 3.0 would play the sound without a picture.
+>
+> Apps have full access to the head unit. Only install apps from people you trust.
+
+> [!IMPORTANT]
+> **This project is not affiliated with Jellyfin or Volvo in any way.** The Jellyfin team has not made, supported or endorsed it: please do not ask the Jellyfin project for help with it. **No Volvo VBF files or firmware are included or will be provided.**
+
+## How to install
+
+You need a Sensus **IHU 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
+over the internet. HTTPS on port 443 works best ([Internet](#internet)).
+
+1. Download the `.vbf` of the newest release under [Releases](https://github.com/mackattack3k/senstream/releases) and put it on a USB stick.
+2. In the car, open Homebrew, then **Repositories**, **Install from USB**.
+3. Parked, open Senstream, go to full screen, type your server's address and press **Connect**. Log in with Quick Connect or a password.
+
+Something wrong? Keep the stick in while you use the app: its logs land in the stick's `Senstream` folder ([Try it in the car](#try-it-in-the-car)).
+Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues).
 
 ## What it does
 
@@ -19,9 +39,10 @@ for help with it.
 - Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 
-All of it passes in the emulator against a real Jellyfin 12.4. **None of it has run in a car yet.** Live TV and books are left out.
+All of it passes in the emulator against a real Jellyfin 12.4. In a car with an IHU 3.2 it installs and opens; that first try found two bugs
+(missed keys, a too big icon), both fixed. Playing in a car is not tried yet. Live TV and books are left out.
 What is planned is in the [issues](https://github.com/mackattack3k/senstream/issues).
-It has only the decoder of the 3.2 (`libomxr_core.dll`). A 3.0 would play the sound without a picture.
+It has only the decoder of the 3.2 (`libomxr_core.dll`).
 
 ## Internet
 
@@ -76,3 +97,13 @@ fast enough or whether its decoder takes these streams.
 
 Every change is an issue with a pull request linked to it. GitHub builds and tests each one. To release, raise `Version` and `VersionName` in
 `app.conf` in a pull request. When it is merged, the package that was tested is published under Releases, with a checksum.
+
+## Credits
+
+- [Android Auto+](https://github.com/aaayd/SensusAndroidAutoPlus) by aaayd, where most of what deals with the unit comes from: the video, the sound, the logs, the firewall and the emulator, and its notes on what the unit does
+- [Homebrew](https://github.com/aaayd/SPAppstore) by aaayd, which installs it
+- [OpenIHU](https://github.com/x119/OpenIHU) by X119 and [sensus-sdk](https://github.com/sls13n/sensus-sdk) by sls13n
+- [BearSSL](https://www.bearssl.org/) by Thomas Pornin, [minimp3](https://github.com/lieff/minimp3) by lieff, [stb_image](https://github.com/nothings/stb) by Sean Barrett and the [Inter](https://github.com/rsms/inter) font
+- [Jellyfin](https://jellyfin.org), the server it plays from
+
+Everything in full, with licences: [THIRD-PARTY.md](THIRD-PARTY.md). Senstream is under the [GPL 3.0](LICENSE).
