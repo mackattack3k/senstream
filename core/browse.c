@@ -367,6 +367,7 @@ static float about(page *p, float y)                   /* what is at the top of 
   if (p->loaded && (p->sound_count > 1 || p->sub_count)) {      /* only when there is something to pick */
     static const char *const NAME[2] = { "Audio", "Subtitles" };
     for (int k = 0; k < 2; k++) {
+      if (k == 0 ? p->sound_count < 2 : !p->sub_count) continue;      /* each only when it has something to pick */
       const char *v = k == 0 ? (p->sound_count ? p->sounds[p->sound_at].name : "") : p->sub_at < 0 ? "Off" : p->subs[p->sub_at].name;
       float q = hot(H_TRACK, k, 0, x, y, pw - 2 * EDGE, 64);
       if (q > 0) d_box(x - 8, y + 2, pw - 2 * EDGE + 16, 60, 10, CARD, q);

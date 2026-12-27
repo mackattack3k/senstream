@@ -804,7 +804,7 @@ def story_server():
         tap_on("Subtitles"); advance(300); tap_on("Play"); n = len(Gl.shown); check("it plays with subtitles asked for", until(lambda: len(Gl.shown) > n + 50, 30000), the_log()[-1500:])
         drawn = " subtitles " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
         check("drawn in by the server, or without them when it cannot", ("without them" in the_log()) != drawn, the_log()[-1500:])
-        if not drawn: check("and it says so, for a while", "[player] the screen says: The server could not add the subtitles" in the_log() and (advance(9000) or not sees("couldnotaddthesubtitles")), screen())
+        if not drawn: check("and it says so while it plays", sees("couldnotaddthesubtitles"), screen()); advance(9000); check("for a while", not sees("couldnotaddthesubtitles"), screen())
         tap(100, 200); advance(300); tap(40, 100); advance(2500)      # the first touch brings the controls back
     advance(30000); check("with nothing to fetch the registration is given back", [c for c in Net.calls if c[0] == "control"][-1] == ("control", 1), Net.calls[-3:])
     kept = open(os.path.join(DATA, "settings.txt")).read(); mine = kept.split("token=")[1].split()[0]; check("the login is kept for the next start", len(mine) > 20)

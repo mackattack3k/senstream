@@ -253,18 +253,22 @@ static int fill_movie(http *h, page *p)
     int index = json_int(json_key(it, "Index"), -1), sound;
     json_str(json_key(it, "Type"), t, sizeof t);
     if (index < 0 || !((sound = str_eq(t, "Audio")) || str_eq(t, "Subtitle"))) continue;
-    int *count = sound ? &tracks.sound_count : &tracks.sub_count;
-    if (*count >= 8) continue;
-    if (sound) { tracks.sounds[*count].index = index; json_str(json_key(it, "DisplayTitle"), tracks.sounds[*count].name, sizeof tracks.sounds[0].name); if (index == sound_lang) tracks.sound_at = *count; }
-    else { tracks.subs[*count].index = index; json_str(json_key(it, "DisplayTitle"), tracks.subs[*count].name, sizeof tracks.subs[0].name); if (index == sub_lang) tracks.sub_at = *count; }
-    ++*count;
+    int *count = sound ? &tracks.sound_count : &tracks.sub_count, want = sound ? sound_lang : sub_lang;
+    int slot = *count < 8 ? (*count)++ : index == want ? 7 : -1;      /* full: the wanted one still gets the last place */
+    if (slot < 0) continue;
+    if (sound) { tracks.sounds[slot].index = index; json_str(json_key(it, "DisplayTitle"), tracks.sounds[slot].name, sizeof tracks.sounds[0].name); if (index == want) tracks.sound_at = slot; }
+    else { tracks.subs[slot].index = index; json_str(json_key(it, "DisplayTitle"), tracks.subs[slot].name, sizeof tracks.subs[0].name); if (index == want) tracks.sub_at = slot; }
   }
   os_lock(LOCK_UI);
   memcpy(p->text, text, sizeof text); p->about = now;
-  int kept = p->loaded && p->sound_count == tracks.sound_count && p->sub_count == tracks.sub_count;      /* filled again after playing: what was picked stays */
+  if (p->loaded) {                                     /* filled again after playing: what was picked stays, each where it still is */
+    int was_sound = p->sound_count ? p->sounds[p->sound_at].index : -1, was_sub = p->sub_at < 0 ? -1 : p->subs[p->sub_at].index;
+    for (int k = 0; k < tracks.sound_count; k++) if (tracks.sounds[k].index == was_sound) tracks.sound_at = k;
+    if (p->sub_count && was_sub < 0) tracks.sub_at = -1;      /* Off stays off */
+    for (int k = 0; k < tracks.sub_count; k++) if (tracks.subs[k].index == was_sub) tracks.sub_at = k;
+  }
   memcpy(p->sounds, tracks.sounds, sizeof tracks.sounds); memcpy(p->subs, tracks.subs, sizeof tracks.subs);
-  p->sound_count = tracks.sound_count; p->sub_count = tracks.sub_count;
-  if (!kept) { p->sound_at = tracks.sound_at; p->sub_at = tracks.sub_at; }
+  p->sound_count = tracks.sound_count; p->sub_count = tracks.sub_count; p->sound_at = tracks.sound_at; p->sub_at = tracks.sub_at;
   os_unlock(LOCK_UI);
   os_free(t);
   return 1;

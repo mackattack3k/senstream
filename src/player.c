@@ -82,6 +82,7 @@ static int fetch_film(http *h)                         /* gives pipe_end */
     LOG("[player] the server cannot give it with subtitles drawn in; without them");
     http_close(h);
     cur.pick_subs = -1;
+    os_lock(LOCK_PLAY); if (str_eq(list[list_at].id, cur.id)) list[list_at].pick_subs = -1; os_unlock(LOCK_PLAY);      /* a seek or a new try does not ask again */
     no_subs_at = GetTickCount(); text = NO_SUBS;
     return fetch_film(h);
   }
@@ -136,7 +137,7 @@ static void ready_yet(int stuck)
   if (!(pictures && sound) && !whole && !(stuck && t >= 8000)) return;
   LOG("[player] begins after %u ms: %d pictures and %u ms of sound are ready, %u kB behind them", t, video_ready(), sound_waiting(), (pipe_in - pipe_out) >> 10);
   if (!have_audio) to_silence("there is no sound in it"); else if (!silent) sound_play(1);
-  text = "";
+  if (text != NO_SUBS) text = "";                      /* that one stays its while */
   base_tick = GetTickCount();
   player_state = PLAYER_PLAYING;
   if (!started) { started = 1; tell_server(REPORT_START); }
