@@ -295,6 +295,7 @@ static DWORD reader(void *unused)
     u32 from = cur_from;
     static const char *const TYPES[] = { "film", "series", "season", "episode", "album", "artist", "song", "folder", "other" };
     LOG("[player] play: %s, from %u ms of %u, number %d of %d, try %d", clip_mode ? "test clip" : TYPES[cur.type], cur_from, cur.length, clip_mode ? 1 : list_at + 1, clip_mode ? 1 : list_count, tries + 1);
+    if (car_moving && (clip_mode || cur.playable != 2)) LOG("[player] a film starts while driving: video while driving is turned on");      /* also the next episode by itself */
     int went = play();
     if (begin) { again = 1; tries = 0; continue; }     /* something else is wanted already */
     if (went == WENT_ENDED && clip_mode) clip_number++;
@@ -323,7 +324,6 @@ static int held_back(void) { return film() && car_moving && !g_set.drive_video; 
 static void go(void)                                   /* with LOCK_PLAY */
 {
   if (held_back()) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
-  if (film() && car_moving) LOG("[player] a film starts while driving: video while driving is turned on");
   if (film() && video_state == VIDEO_HELD) { text = HELD; if (player_state != PLAYER_IDLE) halt = 1; return; }
   text = "";
   begin = 1; halt = 1;                                 /* ends what is playing; the reader takes halt back when it begins */

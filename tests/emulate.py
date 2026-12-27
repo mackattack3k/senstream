@@ -807,7 +807,8 @@ def story_server():
     check("driving, a film does not start", Decoder.log.count(("opened",)) == o and sees("parked"), screen()); tap(40, 100); advance(500)
     tap(710, 94); check("the settings have video while driving", until(lambda: sees("Allowvideo"), 5000), screen()); tap_on("Allowvideo"); advance(300); tap(40, 100); advance(500)
     n = len(Gl.shown); tap_on("Resumefrom"); check("with it on, it does", until(lambda: len(Gl.shown) > n + 40, 30000), the_log()[-900:])
-    check("and the log says so", "video while driving is turned on" in the_log() and "a film starts while driving" in the_log(), the_log()[-900:])
+    check("and the log says so: the setting", "[settings] video while driving is turned on" in the_log(), the_log()[-900:])
+    check("and the film that starts", "[player] a film starts while driving" in the_log(), the_log()[-900:])
     tap(40, 100); advance(2500); tell_car(Car.hu, 2, 0, 0)
 
 
