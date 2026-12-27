@@ -293,7 +293,7 @@ static DWORD reader(void *unused)
     path[0] = 0;
     if (clip_mode && !find_clip(clip_number)) { text = "No test clip found. Put .ts files in a folder called Senstream on a USB stick, then press play."; player_state = PLAYER_IDLE; continue; }
     u32 from = cur_from;
-    static const char *const TYPES[] = { "film", "series", "season", "episode", "album", "artist", "song", "folder", "other" };
+    static const char *const TYPES[T_OTHER + 1] = { "film", "series", "season", "episode", "album", "artist", "song", "folder", "playlist", "other" };
     LOG("[player] play: %s, from %u ms of %u, number %d of %d, try %d", clip_mode ? "test clip" : TYPES[cur.type], cur_from, cur.length, clip_mode ? 1 : list_at + 1, clip_mode ? 1 : list_count, tries + 1);
     int went = play();
     if (begin) { again = 1; tries = 0; continue; }     /* something else is wanted already */
