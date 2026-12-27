@@ -333,7 +333,7 @@ static void password_work(http *h, char *name, char *password)
 }
 
 /* ---- the worker ---- */
-enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT };
+enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT, JOB_PLAYED };
 typedef struct { int what; page *p; char text[640]; } job;
 #define JOBS 16
 static job jobs[JOBS];
@@ -368,6 +368,7 @@ static void work(http *h, job *j)
   } else if (j->what == JOB_CONNECT) connect_work(h, str_int(j->text, 0));
   else if (j->what == JOB_PASSWORD) password_work(h, j->text, j->text + 256);
   else if (j->what == JOB_REPORT) os_free(ask(h, "POST", j->text, j->text + 256, 0));
+  else if (j->what == JOB_PLAYED) os_free(ask(h, j->text + 256, j->text, 0, 0));
   else {
     os_free(ask(h, "POST", "/Sessions/Logout", 0, 0));
     g_set.token[0] = g_set.user[0] = g_set.name[0] = 0;
@@ -406,6 +407,14 @@ void jelly_report(int what, const item *i, const char *session, u32 at, int paus
   fmt(body, sizeof body, "{\"ItemId\":\"%s\",\"MediaSourceId\":\"%s\",\"PlaySessionId\":\"%s\",\"PositionTicks\":%s,\"IsPaused\":%s,\"CanSeek\":true,\"PlayMethod\":\"Transcode\"}",
       i->id, i->id, session, ticks, paused ? "true" : "false");
   put(JOB_REPORT, 0, what == REPORT_START ? "/Sessions/Playing" : what == REPORT_STOP ? "/Sessions/Playing/Stopped" : "/Sessions/Playing/Progress", body);
+}
+
+void jelly_played(const item *i)
+{
+  char path[80];
+  if (!i->id[0]) return;
+  fmt(path, sizeof path, "/UserPlayedItems/%s", i->id);
+  put(JOB_PLAYED, 0, path, i->played ? "POST" : "DELETE");
 }
 
 /* ---- streams ---- */

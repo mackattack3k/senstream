@@ -211,6 +211,10 @@ if "JELLY" in os.environ:
     long_ = max((g.r[0].items[i] for i in range(8)), key=lambda x: x.length)
     for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0)
     time.sleep(1.5); again = page(0); check("a film stopped halfway is under Continue Watching, at its place", again.r[0].title == b"Continue Watching" and any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)), [again.r[i].title for i in range(again.rows)])
+    print("---- played")
+    tunnel = Item.from_buffer_copy(next(g.r[0].items[i] for i in range(8) if g.r[0].items[i].name.startswith(b"The Long Tunnel"))); was = page(4, tunnel).about.played
+    tunnel.played = 1; lib.jelly_played(C.byref(tunnel)); time.sleep(1); check("marked played, the server says so too", page(4, tunnel).about.played == 1 and not was)
+    tunnel.played = 0; lib.jelly_played(C.byref(tunnel)); time.sleep(1); check("and not played again", page(4, tunnel).about.played == 0)
     print("---- logging out")
     lib.jelly_logout(); check("the login is gone from the disk too", until(lambda: state() == 0) and tok.decode() not in open(TMP + "/settings.txt").read())
     try: api("GET", "/Users/Me", token=tok.decode()); gone = False

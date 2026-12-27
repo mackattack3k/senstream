@@ -65,6 +65,7 @@ void jelly_logout(void);
 void jelly_cancel(void);
 enum { REPORT_START, REPORT_PROGRESS, REPORT_STOP };
 void jelly_report(int what, const item *i, const char *session, u32 at, int paused);
+void jelly_played(const item *i);                     /* tells the server i->played */
 
 /* for threads of their own, with a connection of their own */
 int jelly_server(server *s);

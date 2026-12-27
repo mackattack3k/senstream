@@ -27,7 +27,7 @@ static void *find(const char *n)
 
 static u32 t0;
 static ui_player fake;
-static int started, frames, staying;                   /* staying: the monkey may not log out */
+static int started, frames, staying;                   /* staying: the monkey may not log out, nor mark films played: other tests use them */
 static void frame(void) { u32 r = os_ticks(); if ((int)(r - t0) > 0) t0 = r; ui_playing(&fake); if (ui_moving()) { draw_all(0, 0, 0, 0, 0, t0); frames++; } }
 static void run_ms(int ms) { for (int i = 0; i < ms; i += 16) { t0 += 16; frame(); } }
 static void begin(void) { memset(&fake, 0, sizeof fake); fake.now = ui_queue[ui_at]; fake.show = SHOW_PAUSE; fake.at = ui_from; fake.length = fake.now.length; fake.sound_only = fake.now.playable == 2; fake.next = ui_at + 1 < ui_count; started++; }
@@ -43,7 +43,7 @@ static int does(int what)
   return what;
 }
 static spot *find_spot(int id, int a, int b) { for (int i = 0; i < spot_count; i++) if (spots[i].id == id && (a < 0 || spots[i].a == a) && (b < 0 || spots[i].b == b)) return &spots[i]; return 0; }
-static int tap_at(float x, float y) { int r = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60); if (staying && pressed.id == H_LOGOUT) pressed.id = H_NONE; r = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40); return r; }
+static int tap_at(float x, float y) { int r = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60); if (staying && (pressed.id == H_LOGOUT || pressed.id == H_PLAYED)) pressed.id = H_NONE; r = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40); return r; }
 static int tap(int id, int a, int b)
 {
   spot *s = find_spot(id, a, b);
@@ -88,7 +88,15 @@ static void story(const char *server_, const char *name, const char *pass)
   swipe(400, 400, 400, 900); swipe(400, 400, 400, 900); run_ms(2500);
   for (int n = 0; n < 10; n++) { tap(H_ALL, films, 0); if (depth != 2) { check("See all opens, every time", 0); break; } until(filled, 20000); run_ms(250); tap(H_BACK, -1, -1); if (depth != 1) { check("back, every time", 0); break; } run_ms(250); if (n == 9) check("See all and back, ten times", 1); }
   swipe(400, 400, 400, 900); run_ms(16); int d0 = depth; run_ms(1500); tap(H_ALL, films, 0); check("also after a swipe against the end", depth == d0 + 1); until(filled, 20000); run_ms(250);
-  check("all films", top()->r[0].count == 8); tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
+  check("all films", top()->r[0].count == 8);
+  /* played: on a film the other tests do not use; the first one has a place to resume from */
+  int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
+  tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);
+  int was = top()->about.played; check("a film's page has Mark played", find_spot(H_PLAYED, -1, -1) != 0);
+  tap(H_PLAYED, -1, -1); check("a press marks it played", top()->about.played == !was && top()->about.at == 0 && stack[depth - 2]->r[0].items[other].played == !was && home_next); run_ms(800);
+  tap(H_PLAYED, -1, -1); check("and again not", top()->about.played == was); run_ms(800);
+  tap(H_BACK, -1, -1); run_ms(250);
+  tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
@@ -130,7 +138,7 @@ static void monkey(unsigned seed)
   ui_place(10, 56, 748, 856, 0);
   while ((int)(end - os_ticks()) > 0) {
     int x = rand() % 768, y = rand() % 1024, k = rand() % 100;
-    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_USE_PASSWORD && s->id != H_OTHER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
+    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_PLAYED && s->id != H_USE_PASSWORD && s->id != H_OTHER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
     else if (k < 60) tap_at((float)x, (float)y);
     else if (k < 88) swipe((float)x, (float)y, (float)(rand() % 768), (float)(rand() % 1024));
     else if (k < 91) { ui_place(8, 499, 748, 397, 1); run_ms(50); }

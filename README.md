@@ -9,6 +9,7 @@ for help with it.
 
 - Rows for Continue Watching, Next Up, Movies, TV, Music and whatever other libraries there are; "See all" opens a library.
 - A film or an episode opens its page first: title, description, Resume and From the start. Nothing plays before you press.
+- Mark played on that page, and press again to undo.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
 - Login with Quick Connect or a password. It is kept until you log out.
 - Settings: video quality, sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
