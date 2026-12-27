@@ -39,7 +39,7 @@ typedef struct {
   float x, v;                                          /* how far it has been pushed aside */
 } row;
 #define ROWS 16
-enum { FILL_HOME, FILL_GRID, FILL_SERIES, FILL_ALBUM, FILL_MOVIE };
+enum { FILL_HOME, FILL_GRID, FILL_SERIES, FILL_ALBUM, FILL_MOVIE, FILL_SEARCH };      /* FILL_SEARCH: for about.name */
 typedef struct page {
   int kind, fill, busy, loaded, dropped;               /* busy: the worker has it. Its rows are the worker's then, but for a grid that only grows */
   item about;                                          /* what the page is of */

@@ -17,14 +17,14 @@ static int tile;
 static volatile int moving = 1;
 static u32 now, gone;                                  /* this frame's time, and ms since the last one */
 static ui_player pl;
-static int player_open, settings_open, typing_login, other_server;
+static int player_open, settings_open, typing_login, other_server, on_search;      /* on_search: the page on top is a search */
 static u32 touched;                                    /* the controls over a film stay for a while after a touch */
 
 static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endorsed by the Jellyfin team.";
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
-  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_NOTHING };
+  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -78,7 +78,8 @@ static page *new_page(int fill, const item *about)
   if (!p) return 0;
   p->fill = fill;
   if (about) p->about = *about;
-  jelly_fill(p);
+  if (fill == FILL_SEARCH && !p->about.name[0]) p->loaded = 1;      /* nothing asked yet */
+  else jelly_fill(p);
   return p;
 }
 static void open_page(int fill, const item *about)
@@ -89,9 +90,13 @@ static void open_page(int fill, const item *about)
 static void close_pages(void) { while (depth) throw_away(stack[--depth]); throw_away(home_next); home_next = 0; }
 
 /* ---- typing ---- */
-static char address[160], user[48], password[96];
-static int field, shift, signs;                        /* field 0: address, 1: user, 2: password */
-static char *field_text(int *cap) { *cap = field == 0 ? (int)sizeof address : field == 1 ? (int)sizeof user : (int)sizeof password; return field == 0 ? address : field == 1 ? user : password; }
+static char address[160], user[48], password[96], words[100];
+static int field, shift, signs;                        /* field 0: address, 1: user, 2: password, 3: what to search for, 4: none */
+static char *field_text(int *cap)
+{
+  *cap = field == 0 ? (int)sizeof address : field == 1 ? (int)sizeof user : field == 2 ? (int)sizeof password : (int)sizeof words;
+  return field == 0 ? address : field == 1 ? user : field == 2 ? password : words;
+}
 static const char *const KEYS[3][4] = {
   { "1234567890", "qwertyuiop\xC3\xA5", "asdfghjkl\xC3\xB6\xC3\xA4", "zxcvbnm.-/" },
   { "1234567890", "QWERTYUIOP\xC3\x85", "ASDFGHJKL\xC3\x96\xC3\x84", "ZXCVBNM.-/" },
@@ -103,6 +108,7 @@ static void type(int key)
   int cap, n;
   char *t = field_text(&cap);
   n = (int)strlen(t);
+  if (field > 3) return;
   if (key == K_SHIFT) { shift = !shift; return; }
   if (key == K_SIGNS) { signs = !signs; return; }
   if (key == K_DELETE) { while (n && ((u8)t[n - 1] & 0xC0) == 0x80) n--; if (n) n--; t[n] = 0; return; }
@@ -143,7 +149,8 @@ static void set(int which, int by)
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
-  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop" };
+  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
+  [H_SEARCH] = "search", [H_FIND] = "search for it" };
 static int act(const spot *s)
 {
   if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : "");
@@ -163,7 +170,7 @@ static int act(const spot *s)
   case H_PLAY: if (p) return start_one(&p->about, p->about.at); break;
   case H_PLAY_START: if (p) return start_one(&p->about, 0); break;
   case H_KEY: type(s->a); break;
-  case H_FIELD: field = s->a; break;
+  case H_FIELD: field = s->a; if (field == 3) shift = signs = 0; break;
   case H_CHECK: g_set.check = !g_set.check; break;
   case H_CONNECT: str_copy(g_set.address, sizeof g_set.address, address); other_server = 0; typing_login = 0; jelly_connect(); break;
   case H_USE_PASSWORD: jelly_cancel(); typing_login = 1; field = 1; shift = signs = 0; break;
@@ -185,6 +192,10 @@ static int act(const spot *s)
   case H_NEXT: touched = now; return UI_NEXT;
   case H_OPEN_PLAYER: player_open = 1; touched = now; break;
   case H_STOP: player_open = 0; return UI_STOP;
+  case H_SEARCH: words[0] = 0; field = 3; shift = signs = 0; open_page(FILL_SEARCH, 0); break;
+  case H_FIND:
+    if (p && p->fill == FILL_SEARCH && words[0]) { item a; memset(&a, 0, sizeof a); str_copy(a.name, sizeof a.name, words); throw_away(p); depth--; open_page(FILL_SEARCH, &a); field = 4; }
+    break;
   default: break;
   }
   return UI_NOTHING;
@@ -293,6 +304,13 @@ static float header(const char *title, int back)       /* gives where the page b
     for (int i = 0; i < 3; i++) { float y = cy + (float)(i - 1) * 10; d_box(right - 38, y - 1.5f, 32, 3, 1.5f, p > 0 ? BLUE : INK, 0.9f); d_box(right - 38 + KNOB[i], y - 4.5f, 9, 9, 4.5f, p > 0 ? BLUE : INK, 1); }
     right -= 64;
   }
+  if (!settings_open && !on_search && !tile) {         /* a ring with a handle; not in the small place, which has no room for the keyboard */
+    float p = hot(H_SEARCH, 0, 0, right - 50, py, 58, h);
+    u32 ink = p > 0 ? BLUE : INK;
+    d_box(right - 38, cy - 15, 24, 24, 12, ink, 1); d_box(right - 34.5f, cy - 11.5f, 17, 17, 8.5f, BACK, 1);
+    for (int i = 0; i < 4; i++) d_box(right - 18 + (float)i * 2.5f, cy + 5 + (float)i * 2.5f, 5, 5, 2.5f, ink, 1);
+    right -= 60;
+  }
   if (!back && g_set.name[0]) {                        /* the home page says who is signed in */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
@@ -385,12 +403,16 @@ static void show_page(page *p, float top, float bottom)
   if (most_of != p) { most_of = p; page_most = 1e9f; }
   roll(&p->y, &p->v, page_most);
   float y = top - (float)(int)p->y + (1 - in) * 30 + 6, start = y;
-  if (!grid && p->fill != FILL_HOME) y = about(p, y + 8);
+  if (!grid && p->fill != FILL_HOME && p->fill != FILL_SEARCH) y = about(p, y + 8);
   if (p->error[0] && !p->busy) {
     int n = d_lines(NORMAL, px + 60, y + 60, p->error, pw - 120, 36, 4, INK, 1, 1);
     button(H_AGAIN, 0, px + pw / 2 - 100, y + 50 + (float)n * 36, 200, 60, "Retry", 0);
   } else if (!usable) dots(px + pw / 2, (y + bottom) / 2, 1);
-  else if (!p->rows || (grid && !p->r[0].count)) { if (p->fill != FILL_MOVIE) centred(NORMAL, px + pw / 2, y + 80, "Nothing here.", pw - 80, DIM, 1); }
+  else if (!p->rows || (grid && !p->r[0].count)) {
+    char t[160];
+    if (p->fill == FILL_SEARCH && p->about.name[0]) { fmt(t, sizeof t, "Sorry! No results found for \"%s\"", p->about.name); d_lines(NORMAL, px + 60, y + 80, t, pw - 120, 36, 3, DIM, 1, 1); }
+    else if (p->fill != FILL_MOVIE && p->fill != FILL_SEARCH) centred(NORMAL, px + pw / 2, y + 80, "Nothing here.", pw - 80, DIM, 1);
+  }
   if (usable || (grid && p->rows)) for (int k = 0; k < p->rows; k++) {
     row *r = &p->r[k];
     if (r->shape == SHAPE_LIST) { for (int i = 0; i < r->count; i++) y = list_row(p, i, y); continue; }
@@ -493,7 +515,7 @@ static void keyboard(float bottom)
 }
 static void text_field(int which, float y, const char *name, const char *text, const char *example)
 {
-  float x = px + EDGE, w = pw - 2 * EDGE;
+  float x = px + EDGE, w = pw - 2 * EDGE - (which == 3 ? 216 : 0);
   char s[100];
   hot(H_FIELD, which, 0, x, y, w, 96);
   d_text(SMALL, x, y + 20, name, w, DIM, 1);
@@ -554,6 +576,18 @@ static void set_up(void)
   d_lines(SMALL, px + EDGE, py + 436, UNOFFICIAL, w - 330, 28, 2, FAINT, 1, 1);
   button(H_CLIP, 0, px + pw - EDGE - 300, py + 414, 300, 60, "Test clip from USB", 0);
   keyboard(bottom);
+}
+
+/* ---- search ---- */
+static void show_search(page *p, float top, float bottom)      /* the field stays where it is; the keyboard is there while it is typed in */
+{
+  int keys = field == 3 && !tile;
+  float end = keys ? bottom - 5 * 66 - 8 : bottom;
+  show_page(p, top + 104, end);
+  clip_to(px, top, pw, bottom - top);
+  text_field(3, top, "", words, "Search");
+  button(H_FIND, 0, px + pw - EDGE - 200, top + 32, 200, 60, "Search", 1);
+  if (keys) keyboard(bottom);
 }
 
 /* ---- the player ---- */
@@ -662,9 +696,11 @@ int ui_frame(u32 ticks, rect *film)
     float bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : py + ph;
     page *p = depth ? stack[depth - 1] : 0;
     if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
+    on_search = p && p->fill == FILL_SEARCH;
     if (settings_open) show_settings(py + (tile ? 60 : 76), bottom);
+    else if (on_search) show_search(p, py + (tile ? 60 : 76), bottom);
     else if (p) show_page(p, py + (tile ? 60 : 76), bottom);
-    header(settings_open ? "Settings" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || depth > 1);
+    header(settings_open ? "Settings" : on_search ? "Search" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || depth > 1);
   }
   os_unlock(LOCK_UI);
   return 1;

@@ -118,6 +118,21 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_SET, 1, -1); tap(H_MORE, 5, -1); tap(H_SET, 4, -1); check("settings change", g_set.quality == 2 && g_set.delay == 25 && !g_set.autoplay);
   u32 n; char *file = (char *)os_load("settings.txt", &n); check("and are kept", strstr(file, "quality=2") && strstr(file, "sound_delay=25") && strstr(file, "autoplay=0")); os_free(file);
   for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500); tap(H_BACK, -1, -1);
+  /* search */
+  while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
+  tap(H_SEARCH, -1, -1); run_ms(100); check("search opens, ready to type", depth == 2 && top()->fill == FILL_SEARCH && !top()->rows && find_spot(H_KEY, 'k', -1));
+  word("kustvakten"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  int shows = -1, episodes = -1; for (int i = 0; i < top()->rows; i++) { if (str_eq(top()->r[i].title, "Shows")) shows = i; if (str_eq(top()->r[i].title, "Episodes")) episodes = i; }
+  check("it finds the series and its episodes, by kind", shows == 0 && episodes == 1 && top()->r[0].count == 1 && top()->r[1].count == 4 && top()->rows == 2);
+  check("and the keyboard goes away", !find_spot(H_KEY, -1, -1));
+  tap(H_CARD, shows, 0); until(filled, 20000); run_ms(250); check("a series found opens its page", depth == 3 && top()->fill == FILL_SERIES); tap(H_BACK, -1, -1); run_ms(250);
+  check("back leads to what was found", depth == 2 && top()->rows == 2);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("f"); tap(H_KEY, 0xF6, -1); word("rsta"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  check("letters like \xC3\xB6 find too", str_eq(words, "f\xC3\xB6rsta") && top()->rows == 1 && str_eq(top()->r[0].title, "Albums") && top()->r[0].count == 1);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("zzzq"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  check("nothing found is said", top()->loaded && !top()->rows && !top()->error[0]);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); tap(H_FIND, -1, -1); check("an empty search asks nothing", top()->rows == 0 && !top()->busy);
+  tap(H_BACK, -1, -1); run_ms(250); check("back leads home", depth == 1);
   /* the login ends on the server */
   str_copy(g_set.token, sizeof g_set.token, "0123456789abcdef0123456789abcdef"); if (depth > 1) tap(H_BACK, -1, -1); run_ms(100); int f = -1; for (int i = 0; i < top()->rows; i++) if (str_eq(top()->r[i].title, "Movies")) f = i;
   for (int i = 0; i < 4; i++) swipe(400, 400, 400, 900); run_ms(2500); tap(H_ALL, f, 0); until(refused, 20000); run_ms(200); check("a login that the server has ended leads back to the setup, in words", login_state == LOGIN_FAILED && !depth && find_spot(H_CONNECT, -1, -1) && str_find(login_text, "sign in again") >= 0);

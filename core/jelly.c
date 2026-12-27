@@ -247,6 +247,42 @@ static int fill_movie(http *h, page *p)
   return 1;
 }
 
+static void url_text(char *out, int cap, const char *s)      /* s in a URL's query: all but letters and digits as %XX */
+{
+  int n = 0;
+  for (; *s && n + 4 < cap; s++) {
+    u8 c = (u8)*s;
+    if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z')) out[n++] = (char)c;
+    else n += fmt(out + n, cap - n, "%%%02x", c);
+  }
+  out[n] = 0;
+}
+static int fill_search(http *h, page *p)               /* one question, then a row for each kind, in the order Jellyfin's own search has */
+{
+  static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
+    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
+  char path[420], words[310];
+  url_text(words, sizeof words, p->about.name);
+  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
+  u8 *t = ask(h, "GET", path, 0, 0);
+  if (!t) return 0;
+  jv list = json_key(json((char *)t, (u32)strlen((char *)t)), "Items"), it = { 0, 0 };
+  static item one;                                     /* the worker's */
+  for (int k = 0; k < COUNT(KINDS); k++) {
+    int count = 0;
+    for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); count += one.type == KINDS[k].type; }
+    if (!count) continue;
+    row *r = new_row(p, KINDS[k].title, KINDS[k].shape);
+    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) break;
+    r->cap = count;
+    for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); if (one.type == KINDS[k].type) r->items[r->count++] = one; }
+    r->total = r->count;
+    keep_row(p, r);
+  }
+  os_free(t);
+  return 1;
+}
+
 void page_free(page *p) { for (int i = 0; i < ROWS; i++) os_free(p->r[i].items); os_free(p); }
 
 /* ---- the login ---- */
@@ -354,12 +390,12 @@ static void work(http *h, job *j)
 {
   if (j->what == JOB_FILL) {
     page *p = j->p;
-    static const char *const NAMES[] = { "home", "library", "series", "album", "film" };
+    static const char *const NAMES[] = { "home", "library", "series", "album", "film", "search" };
     int ok = 1, things = 0;
     u32 t = os_ticks();
     p->error[0] = 0;
     if (!p->dropped) {
-      ok = p->fill == FILL_HOME ? fill_home(h, p) : p->fill == FILL_GRID ? fill_grid(h, p) : p->fill == FILL_SERIES ? fill_series(h, p) : p->fill == FILL_ALBUM ? fill_album(h, p) : fill_movie(h, p);
+      ok = p->fill == FILL_HOME ? fill_home(h, p) : p->fill == FILL_GRID ? fill_grid(h, p) : p->fill == FILL_SERIES ? fill_series(h, p) : p->fill == FILL_ALBUM ? fill_album(h, p) : p->fill == FILL_SEARCH ? fill_search(h, p) : fill_movie(h, p);
       if (!ok) str_copy(p->error, sizeof p->error, http_error(h));
       for (int i = 0; i < p->rows; i++) things += p->r[i].count;
       os_log("[jelly] page %s: %s after %u ms, %d rows with %d things%s%s", NAMES[p->fill], ok ? "filled" : "failed", os_ticks() - t, p->rows, things, ok ? "" : ": ", ok ? "" : p->error);
