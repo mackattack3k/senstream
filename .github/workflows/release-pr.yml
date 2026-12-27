@@ -1,0 +1,46 @@
+# After each merge to main: opens or updates the release pull request, "chore: release X.Y.Z" on the branch release (tools/release.py).
+# Merging it releases. It is opened with RELEASE_TOKEN, a fine-grained token: one opened with github.token would get no checks.
+name: release-pr
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: release-pr # the newest main wins
+  cancel-in-progress: true
+jobs:
+  release-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: The token is there
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::add the secret RELEASE_TOKEN: a fine-grained token for this repository with Contents and Pull requests, read and write"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }} # pushes the branch release; nothing but tools/release.py from main runs here
+      - name: The next release
+        id: next
+        run: python3 tools/release.py "$RUNNER_TEMP/notes.md" | tee -a "$GITHUB_OUTPUT"
+      - name: Open or update the release pull request
+        if: steps.next.outputs.name != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          NAME: ${{ steps.next.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C release
+          git commit -qam "chore: release $NAME"
+          git push -f origin release
+          { echo "Merging this releases Senstream $NAME. Its checks publish the car file as a release candidate (a pre-release) to try first."
+            echo "It is made again after each merge to main; do not push to it."; echo; cat "$RUNNER_TEMP/notes.md"; } > "$RUNNER_TEMP/body.md"
+          n=$(gh pr list --head release --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh pr edit "$n" --title "chore: release $NAME" --body-file "$RUNNER_TEMP/body.md"
+          else gh pr create --base main --head release --title "chore: release $NAME" --body-file "$RUNNER_TEMP/body.md"; fi

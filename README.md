@@ -74,5 +74,9 @@ fast enough or whether its decoder takes these streams.
 
 ## Changes and releases
 
-Every change is an issue with a pull request linked to it. GitHub builds and tests each one. To release, raise `Version` and `VersionName` in
-`app.conf` in a pull request. When it is merged, the package that was tested is published under Releases, with a checksum.
+Every change is an issue with a pull request linked to it, titled as a conventional commit (`feat: ...`, `fix: ...`). GitHub builds and
+tests each one. Pull requests leave the version in `app.conf` alone.
+
+After each merge, a pull request `chore: release X.Y.Z` is opened or updated (`tools/release.py`): `feat` raises the minor number, `fix` and
+`perf` the patch. Its checks publish the car file as a release candidate, `vX.Y.Z-rc.N`, to try first. When it is merged, the package that
+was tested is published under Releases, with a checksum.
