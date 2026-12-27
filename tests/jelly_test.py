@@ -97,7 +97,7 @@ check("text that is broken off does no harm", ok)
 
 print("---- addresses")
 def parse(t): x = Server(); return lib.server_parse(C.byref(x), t.encode()) and (x.tls, x.host.decode(), x.port, x.base.decode())
-for t, want in (("jf.example.com", (1, "jf.example.com", 443, "")), ("http://10.0.0.5:8096/", (0, "10.0.0.5", 8096, "")), ("HTTPS://a.b/jelly/", (1, "a.b", 443, "/jelly")), ("", 0), ("http://", 0), ("a b", (1, "a", 443, "")), ("a:99999", 0), ("u:p@h", 0), ("https:/a.b", (1, "a.b", 443, "")), ("http:/a.b:81", (0, "a.b", 81, ""))):
+for t, want in (("jf.example.com", (1, "jf.example.com", 443, "")), ("http://10.0.0.5:8096/", (0, "10.0.0.5", 8096, "")), ("HTTPS://a.b/jelly/", (1, "a.b", 443, "/jelly")), ("", 0), ("http://", 0), ("a b", (1, "a", 443, "")), ("a:99999", 0), ("u:p@h", 0), ("https:/a.b", (1, "a.b", 443, "")), ("http:/a.b", 0)):
     check("%r" % t, parse(t) == want, parse(t))
 
 print("---- certificates")
