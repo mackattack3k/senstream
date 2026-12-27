@@ -177,7 +177,7 @@ static int fill_home(http *h, page *p)
     int k = 0;
     json_str(json_key(it, "CollectionType"), kind, sizeof kind);
     while (k < 3 && !str_eq(kind, order[k])) k++;
-    if (k != turn || str_eq(kind, "livetv") || str_eq(kind, "books")) continue;
+    if (k != turn || str_eq(kind, "livetv") || str_eq(kind, "books") || p->rows >= ROWS) continue;      /* full: new_row would take the last row's place */
     json_str(json_key(it, "Id"), id, sizeof id); json_str(json_key(it, "Name"), name, sizeof name);
     r = new_row(p, name, k == 2 ? SHAPE_SQUARE : SHAPE_TALL);
     str_copy(r->parent, sizeof r->parent, id);
