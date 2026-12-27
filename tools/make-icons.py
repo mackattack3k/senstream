@@ -14,4 +14,7 @@ ImageDraw.Draw(mask).rounded_rectangle((24, 24, 680, 680), 150, fill=255)
 big.putalpha(mask)
 d.polygon([(265, 200), (520, 352), (265, 504)], fill="white")
 for name, size in (("tile_icon", 176), ("icon", 84), ("app_pane", 84), ("mini", 80)):
-    big.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name + ".png"))
+    inner = round(size * 0.74)                           # the car's own icons leave room around them
+    out = Image.new("RGBA", (size, size))
+    out.paste(big.resize((inner, inner), Image.LANCZOS), ((size - inner) // 2, (size - inner) // 2))
+    out.save(os.path.join(OUT, name + ".png"))

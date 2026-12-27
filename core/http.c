@@ -32,6 +32,8 @@ int server_parse(server *s, const char *t)
   while (*t == ' ') t++;
   if (!str_find(t, "https://")) t += 8;
   else if (!str_find(t, "http://")) { t += 7; s->tls = 0; }
+  else if (!str_find(t, "https:/")) t += 7;                /* a slash short, as a missed key gives */
+  else if (!str_find(t, "http:/")) { t += 6; s->tls = 0; }
   for (; *t && *t != ':' && *t != '/' && *t != ' '; t++) { if (n > 126 || (u8)*t < 33 || *t == '@' || *t == '?') return 0; s->host[n++] = *t; }
   s->port = s->tls ? 443 : 80;
   if (*t == ':') { s->port = str_int(++t, 0); while (*t >= '0' && *t <= '9') t++; }

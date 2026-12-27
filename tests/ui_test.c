@@ -67,6 +67,8 @@ static void story(const char *server_, const char *name, const char *pass)
   check("full screen is asked for", tap(H_FULL, -1, -1) == UI_FULL); run_ms(50);
   check("then it asks for the server", find_spot(H_CONNECT, -1, -1) != 0);
   while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
+  { spot *k = find_spot(H_KEY, 'q', -1); float x = k->x + k->w / 2, y = k->y + k->h / 2;      /* a finger that lands on a key and slides off it */
+    swipe(x, y, x + 3 * k->w, y + 2 * k->h); check("a key types as it is pressed, even if the finger slides off", str_eq(field_text(&cap), "q")); tap(H_KEY, K_DELETE, -1); }
   word(server_); check("the address as it was typed", str_eq(address, server_)); if (!str_eq(address, server_)) printf("      %s\n", address);
   tap(H_CHECK, -1, -1); check("the certificate's check can be turned off", !g_set.check); tap(H_CHECK, -1, -1);
   tap(H_CONNECT, -1, -1); check("a code is shown", until(has_code, 20000)); run_ms(50);

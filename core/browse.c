@@ -205,7 +205,9 @@ static int touch(int kind, float x, float y, u32 ticks)
     if (over_film || flying) return UI_NOTHING;        /* the first touch only brings the controls, or stops what flies */
     for (int i = spot_count - 1; i >= 0; i--) if (x >= spots[i].x && x < spots[i].x + spots[i].w && y >= spots[i].y && y < spots[i].y + spots[i].h) { pressed = spots[i]; break; }
     if (pressed.id == H_BAR) finger.drag = 3;
+    if (pressed.id == H_KEY) { finger.drag = 4; return act(&pressed); }      /* a key types when pressed: a finger that slides or lifts beside it still counts */
   }
+  if (finger.drag == 4 && kind != 1) return UI_NOTHING;
   if (!finger.on) return UI_NOTHING;
   if (finger.drag == 3 && kind != 1 && bar_w > 0) { float k = (x - bar_x) / bar_w; bar_at = k < 0 ? 0 : k > 0.995f ? 0.995f : k; touched = ticks; return UI_NOTHING; }
   if (kind == 2) {
