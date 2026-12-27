@@ -162,7 +162,8 @@ def tour():
         tap(100, 360); yield 1.2; shot("continue-watching"); tap(40, 90); yield .6
         tap(650, 94); yield .5; shot("search")
         for ch in "kustvakten": x, y = key(ch); tap(x, y - 84); yield .09      # the music above which the keyboard is
-        shot("search-typing"); tap(634, 194); yield 1.5; shot("search-found"); app.quit(); return
+        shot("search-typing"); tap(634, 194); yield 1.5; shot("search-found"); tap(40, 90); yield .6
+        tap(580, 94); yield .5; shot("users"); app.quit(); return
     yield .5; shot("tile-first-start"); tap(382, 746); yield .4;
     for _ in range(8): tap(690, 878); yield .09
     signs = 0

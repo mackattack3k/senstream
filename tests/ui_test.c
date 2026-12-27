@@ -56,6 +56,7 @@ static int is_in(void) { return login_state == LOGIN_IN; }
 static int refused(void) { return login_state == LOGIN_FAILED; }
 static int has_code(void) { return login_state == LOGIN_CODE; }
 static int filled(void) { return depth && !stack[depth - 1]->busy && !home_next; }
+static int settled(void) { return !login_switching && (login_state == LOGIN_IN || login_state == LOGIN_NONE); }
 static page *top(void) { return stack[depth - 1]; }
 static void word(const char *s) { for (; *s; s++) { int upper = *s >= 'A' && *s <= 'Z', sign = !strchr("abcdefghijklmnopqrstuvwxyz1234567890.-/", *s | (upper ? 32 : 0)); if (upper) tap(H_KEY, K_SHIFT, -1); if (sign) tap(H_KEY, K_SIGNS, -1); if (*s == '-' || *s == '.' || *s == '/' || !sign || 1) tap(H_KEY, *s, -1); if (sign) tap(H_KEY, K_SIGNS, -1); } }
 
@@ -133,6 +134,26 @@ static void story(const char *server_, const char *name, const char *pass)
   check("nothing found is said", top()->loaded && !top()->rows && !top()->error[0]);
   tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); tap(H_FIND, -1, -1); check("an empty search asks nothing", top()->rows == 0 && !top()->busy);
   tap(H_BACK, -1, -1); run_ms(250); check("back leads home", depth == 1);
+  /* two people */
+  char device[40]; str_copy(device, sizeof device, g_set.device);
+  tap(H_USERS, -1, -1); run_ms(100); check("the name at the top leads to the users", users_open && find_spot(H_ADD_USER, -1, -1) && !find_spot(H_USER, -1, -1));
+  tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
+  check("Add User leads to the setup, with a way back", login_state == LOGIN_NONE && g_other_count == 1 && !g_set.token[0] && find_spot(H_CONNECT, -1, -1) && find_spot(H_CANCEL_ADD, -1, -1));
+  tap(H_CANCEL_ADD, -1, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  check("Cancel leads back to the one before", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && !g_other_count && top()->fill == FILL_HOME && !top()->error[0]);
+  tap(H_USERS, -1, -1); run_ms(100); tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
+  tap(H_CONNECT, -1, -1); until(has_code, 20000); run_ms(50); tap(H_USE_PASSWORD, -1, -1); run_ms(50);
+  while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
+  word("passenger"); tap(H_FIELD, 2, -1); word("also-made-up"); tap(H_LOGIN, -1, -1); until(is_in, 20000); until(filled, 20000); run_ms(250);
+  check("another one signs in, with a device of their own", str_eq(g_set.name, "passenger") && g_other_count == 1 && str_eq(g_others[0].name, name) && !str_eq(g_set.device, device) && top()->rows > 0);
+  tap(H_USERS, -1, -1); run_ms(100); check("both are there", find_spot(H_USER, 0, -1) && find_spot(H_ADD_USER, -1, -1));
+  tap(H_USER, 0, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  check("the first one again, still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && top()->rows > 0 && !top()->error[0] && str_eq(g_others[0].name, "passenger"));
+  file = (char *)os_load("settings.txt", &n); check("both are kept", file && strstr(file, "\nother=") && strstr(file, "\tpassenger\t")); os_free(file);
+  tap(H_USERS, -1, -1); run_ms(100); tap(H_USER, 0, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_LOGOUT, -1, -1); until(settled, 20000); until(filled, 20000); run_ms(250);
+  check("signing out leads to the one still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && !g_other_count && top()->rows > 0 && !top()->error[0]);
+  file = (char *)os_load("settings.txt", &n); check("and the other is gone from the settings", file && !strstr(file, "passenger")); os_free(file);
   /* the login ends on the server */
   str_copy(g_set.token, sizeof g_set.token, "0123456789abcdef0123456789abcdef"); if (depth > 1) tap(H_BACK, -1, -1); run_ms(100); int f = -1; for (int i = 0; i < top()->rows; i++) if (str_eq(top()->r[i].title, "Movies")) f = i;
   for (int i = 0; i < 4; i++) swipe(400, 400, 400, 900); run_ms(2500); tap(H_ALL, f, 0); until(refused, 20000); run_ms(200); check("a login that the server has ended leads back to the setup, in words", login_state == LOGIN_FAILED && !depth && find_spot(H_CONNECT, -1, -1) && str_find(login_text, "sign in again") >= 0);
@@ -145,7 +166,7 @@ static void monkey(unsigned seed)
   ui_place(10, 56, 748, 856, 0);
   while ((int)(end - os_ticks()) > 0) {
     int x = rand() % 768, y = rand() % 1024, k = rand() % 100;
-    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_USE_PASSWORD && s->id != H_OTHER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
+    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_USE_PASSWORD && s->id != H_OTHER && s->id != H_ADD_USER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
     else if (k < 60) tap_at((float)x, (float)y);
     else if (k < 88) swipe((float)x, (float)y, (float)(rand() % 768), (float)(rand() % 1024));
     else if (k < 91) { ui_place(8, 499, 748, 397, 1); run_ms(50); }

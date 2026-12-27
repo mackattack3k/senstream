@@ -11,6 +11,8 @@ static const struct { const char *name; int *to, from, most; } numbers[] = { { "
   { "quality", &g_set.quality, 0, 2 }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
   { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
+login g_others[OTHERS];
+int g_other_count;
 
 void settings_tell(void)
 {
@@ -22,11 +24,28 @@ void settings_tell(void)
 }
 void settings_save(void)
 {
-  static char t[900];
+  static char t[2400];
   int n = 0;
   for (int i = 0; i < COUNT(texts); i++) n += fmt(t + n, (int)sizeof t - n, "%s=%s\r\n", texts[i].name, texts[i].to);
   for (int i = 0; i < COUNT(numbers); i++) n += fmt(t + n, (int)sizeof t - n, "%s=%d\r\n", numbers[i].name, *numbers[i].to);
+  for (int i = 0; i < g_other_count; i++) { login *o = &g_others[i]; n += fmt(t + n, (int)sizeof t - n, "other=%s\t%s\t%s\t%s\t%s\t%d\r\n", o->address, o->token, o->user, o->name, o->device, o->check); }
   if (!os_save("settings.txt", t, (u32)n)) os_log("[settings] cannot be saved");
+}
+static void new_device(char *d)                        /* each login has a DeviceId of its own: a new login with the same one ends the old */
+{
+  u8 r[12];
+  os_random(r, sizeof r);
+  for (int i = 0; i < 12; i++) fmt(d + 2 * i, 3, "%02x", (u32)r[i]);
+}
+static void read_other(login *o, char *v)              /* address, token, user, name, device and check, a tab between them */
+{
+  char *part[6] = { 0 };
+  int n = 0;
+  for (part[n++] = v; *v && n < 6; v++) if (*v == '\t') { *v = 0; part[n++] = v + 1; }
+  memset(o, 0, sizeof *o);
+  if (n < 6) return;
+  str_copy(o->address, sizeof o->address, part[0]); str_copy(o->token, sizeof o->token, part[1]); str_copy(o->user, sizeof o->user, part[2]);
+  str_copy(o->name, sizeof o->name, part[3]); str_copy(o->device, sizeof o->device, part[4]); o->check = str_int(part[5], 1) != 0;
 }
 void settings_load(void)
 {
@@ -42,15 +61,13 @@ void settings_load(void)
       *v++ = 0;
       for (int i = 0; i < COUNT(texts); i++) if (str_eq(p, texts[i].name)) str_copy(texts[i].to, texts[i].cap, v);
       for (int i = 0; i < COUNT(numbers); i++) if (str_eq(p, numbers[i].name)) { int k = str_int(v, *numbers[i].to); if (k >= numbers[i].from && k <= numbers[i].most) *numbers[i].to = k; }
+      if (str_eq(p, "other") && g_other_count < OTHERS) read_other(&g_others[g_other_count++], v);
     }
     if (!end) break;
     for (p = e + 1; *p == '\n' || *p == '\r'; ) p++;
   }
   os_free(t);
-  if (g_set.device[0]) return;
-  u8 r[12];
-  os_random(r, sizeof r);
-  for (int i = 0; i < 12; i++) fmt(g_set.device + 2 * i, 3, "%02x", (u32)r[i]);
+  if (!g_set.device[0]) new_device(g_set.device);
 }
 
 /* ---- asking ---- */
@@ -286,6 +303,41 @@ static int fill_search(http *h, page *p)               /* one question, then a r
 void page_free(page *p) { for (int i = 0; i < ROWS; i++) os_free(p->r[i].items); os_free(p); }
 
 /* ---- the login ---- */
+volatile int login_switching;
+static void now_using(login *o)                        /* g_set and o change places */
+{
+  login was;
+  str_copy(was.address, sizeof was.address, g_set.address); str_copy(was.token, sizeof was.token, g_set.token); str_copy(was.user, sizeof was.user, g_set.user);
+  str_copy(was.name, sizeof was.name, g_set.name); str_copy(was.device, sizeof was.device, g_set.device); was.check = g_set.check;
+  str_copy(g_set.address, sizeof g_set.address, o->address); str_copy(g_set.token, sizeof g_set.token, o->token); str_copy(g_set.user, sizeof g_set.user, o->user);
+  str_copy(g_set.name, sizeof g_set.name, o->name); str_copy(g_set.device, sizeof g_set.device, o->device); g_set.check = o->check;
+  *o = was;
+}
+static void drop_other(int i) { if (i < 0 || i >= g_other_count) return; memmove(&g_others[i], &g_others[i + 1], (size_t)(g_other_count - i - 1) * sizeof *g_others); g_other_count--; }
+static void switch_work(int i)
+{
+  if (i >= 0 && i < g_other_count) {
+    now_using(&g_others[i]);
+    if (!g_others[i].token[0]) drop_other(i);          /* nobody had signed in yet: an added one that was given up */
+    settings_save(); settings_tell();
+    os_log("[login] switched to another one, %d others", g_other_count);
+    login_state = g_set.token[0] ? LOGIN_IN : LOGIN_NONE;
+  }
+  login_switching = 0;
+}
+static void add_work(void)
+{
+  if (g_set.token[0] && g_other_count < OTHERS) {
+    memset(&g_others[g_other_count], 0, sizeof *g_others);
+    now_using(&g_others[g_other_count++]);             /* with an empty one */
+    str_copy(g_set.address, sizeof g_set.address, g_others[g_other_count - 1].address); g_set.check = g_others[g_other_count - 1].check;
+    new_device(g_set.device);
+    settings_save();
+    os_log("[login] another one can sign in now, %d others", g_other_count);
+  }
+  login_state = g_set.token[0] ? LOGIN_IN : LOGIN_NONE;
+  login_switching = 0;
+}
 static volatile int turn;                              /* goes up with every new try and every cancel: an older one ends */
 
 static int take_login(u8 *t)                           /* what the server says to a login that it accepts */
@@ -295,6 +347,7 @@ static int take_login(u8 *t)                           /* what the server says t
   json_str(json_key(u, "Id"), g_set.user, sizeof g_set.user);
   json_str(json_key(u, "Name"), g_set.name, sizeof g_set.name);
   if (!g_set.token[0]) return 0;
+  for (int i = g_other_count - 1; i >= 0; i--) if (str_eq(g_others[i].user, g_set.user) && str_eq(g_others[i].address, g_set.address)) drop_other(i);
   settings_save();
   os_log("[login] done, and kept");
   settings_tell();
@@ -369,7 +422,7 @@ static void password_work(http *h, char *name, char *password)
 }
 
 /* ---- the worker ---- */
-enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT };
+enum { JOB_FILL, JOB_CONNECT, JOB_PASSWORD, JOB_LOGOUT, JOB_REPORT, JOB_SWITCH, JOB_ADD };
 typedef struct { int what; page *p; char text[640]; } job;
 #define JOBS 16
 static job jobs[JOBS];
@@ -404,12 +457,15 @@ static void work(http *h, job *j)
   } else if (j->what == JOB_CONNECT) connect_work(h, str_int(j->text, 0));
   else if (j->what == JOB_PASSWORD) password_work(h, j->text, j->text + 256);
   else if (j->what == JOB_REPORT) os_free(ask(h, "POST", j->text, j->text + 256, 0));
+  else if (j->what == JOB_SWITCH) switch_work(str_int(j->text, -1));
+  else if (j->what == JOB_ADD) add_work();
   else {
     os_free(ask(h, "POST", "/Sessions/Logout", 0, 0));
     g_set.token[0] = g_set.user[0] = g_set.name[0] = 0;
+    os_log("[login] logged out");
+    if (g_other_count) { login_switching = 1; switch_work(0); return; }      /* the next one who is signed in */
     settings_save();
     login_state = LOGIN_NONE;
-    os_log("[login] logged out");
   }
 }
 static void worker(void *unused)
@@ -433,6 +489,8 @@ void jelly_cancel(void) { turn++; login_state = LOGIN_NONE; }
 void jelly_connect(void) { char t[12]; fmt(t, sizeof t, "%d", ++turn); login_state = LOGIN_WORKING; put(JOB_CONNECT, 0, t, 0); }
 void jelly_password(const char *n, const char *p) { turn++; login_state = LOGIN_WORKING; put(JOB_PASSWORD, 0, n, p); }
 void jelly_logout(void) { login_state = LOGIN_WORKING; put(JOB_LOGOUT, 0, 0, 0); }
+void jelly_switch(int other) { char t[12]; fmt(t, sizeof t, "%d", other); turn++; login_switching = 1; put(JOB_SWITCH, 0, t, 0); }
+void jelly_add(void) { turn++; login_switching = 1; put(JOB_ADD, 0, 0, 0); }
 
 void jelly_report(int what, const item *i, const char *session, u32 at, int paused)
 {

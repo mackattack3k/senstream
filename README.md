@@ -11,7 +11,7 @@ for help with it.
 - A film or an episode opens its page first: title, description, Resume and From the start. Nothing plays before you press.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
 - Search for films, shows, episodes, albums, artists and songs, in full screen.
-- Login with Quick Connect or a password. It is kept until you log out.
+- Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.
 - Settings: video quality, sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 

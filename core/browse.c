@@ -17,14 +17,15 @@ static int tile;
 static volatile int moving = 1;
 static u32 now, gone;                                  /* this frame's time, and ms since the last one */
 static ui_player pl;
-static int player_open, settings_open, typing_login, other_server, on_search;      /* on_search: the page on top is a search */
+static int player_open, settings_open, users_open, typing_login, other_server, on_search;      /* on_search: the page on top is a search */
 static u32 touched;                                    /* the controls over a film stay for a while after a touch */
 
 static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endorsed by the Jellyfin team.";
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
-  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND, H_NOTHING };
+  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
+  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -150,10 +151,10 @@ static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
   [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
-  [H_SEARCH] = "search", [H_FIND] = "search for it" };
+  [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding" };
 static int act(const spot *s)
 {
-  if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : "");
+  if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : users_open ? ", in the users" : "");
   page *p = depth ? stack[depth - 1] : 0;
   switch (s->id) {
   case H_FULL: return UI_FULL;
@@ -162,6 +163,7 @@ static int act(const spot *s)
     page_since = now;
     if (player_open) { player_open = 0; return pl.show != SHOW_NOTHING && !pl.sound_only ? UI_STOP : UI_NOTHING; }
     if (settings_open) settings_open = 0;
+    else if (users_open) users_open = 0;
     else if (depth > 1) throw_away(stack[--depth]);
     break;
   case H_CARD: if (p && !(p->busy && !p->loaded) && s->a < p->rows && s->b < p->r[s->a].count) return open_item(&p->r[s->a].items[s->b], &p->r[s->a], s->b); break;
@@ -192,7 +194,13 @@ static int act(const spot *s)
   case H_NEXT: touched = now; return UI_NEXT;
   case H_OPEN_PLAYER: player_open = 1; touched = now; break;
   case H_STOP: player_open = 0; return UI_STOP;
-  case H_SEARCH: words[0] = 0; field = 3; shift = signs = 0; open_page(FILL_SEARCH, 0); break;
+  case H_USERS: users_open = 1; page_since = now; break;
+  case H_USER: case H_ADD_USER: case H_CANCEL_ADD:     /* the pages and pictures were someone else's */
+    users_open = settings_open = player_open = 0; close_pages(); art_forget();
+    if (s->id == H_ADD_USER) { typing_login = other_server = 0; str_copy(address, sizeof address, g_set.address); jelly_add(); }
+    else jelly_switch(s->id == H_USER ? s->a : g_other_count - 1);
+    return UI_STOP;
+  case H_SEARCH: users_open = 0; words[0] = 0; field = 3; shift = signs = 0; open_page(FILL_SEARCH, 0); break;
   case H_FIND:
     if (p && p->fill == FILL_SEARCH && words[0]) { item a; memset(&a, 0, sizeof a); str_copy(a.name, sizeof a.name, words); throw_away(p); depth--; open_page(FILL_SEARCH, &a); field = 4; }
     break;
@@ -311,10 +319,11 @@ static float header(const char *title, int back)       /* gives where the page b
     for (int i = 0; i < 4; i++) d_box(right - 18 + (float)i * 2.5f, cy + 5 + (float)i * 2.5f, 5, 5, 2.5f, ink, 1);
     right -= 60;
   }
-  if (!back && g_set.name[0]) {                        /* the home page says who is signed in */
+  if (!back && g_set.name[0]) {                        /* the home page says who is signed in, and leads to the others */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
-    d_text(SMALL, right - w, cy + 7, g_set.name, 220, DIM, 1); right -= w + 16;
+    float p = hot(H_USERS, 0, 0, right - w - 12, py, w + 24, h);
+    d_text(SMALL, right - w, cy + 7, g_set.name, 220, p > 0 ? BLUE : DIM, 1); right -= w + 16;
   }
   d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
   return py + h;
@@ -486,6 +495,27 @@ static void show_settings(float top, float bottom)
   most = y + 68 - start - (bottom - top);
 }
 
+/* ---- who uses it ---- */
+static void show_users(float top, float bottom)
+{
+  float x = px + EDGE, w = pw - 2 * EDGE, y = top + 12;
+  clip_to(px, top, pw, bottom - top);
+  for (int i = -1; i < g_other_count; i++) {           /* -1: the one using it now */
+    const char *name = i < 0 ? g_set.name : g_others[i].name, *at = i < 0 ? g_set.address : g_others[i].address;
+    float q = i < 0 ? 0 : hot(H_USER, i, 0, x, y, w, 88);
+    if (q > 0) d_box(x - 8, y + 2, w + 16, 84, 10, CARD, q);
+    d_box(x, y + 14, 60, 60, 30, i < 0 ? BLUE : LIFT, 1);
+    char first[8] = { name[0], 0 };
+    for (int k = 1; k < 4 && ((u8)name[k] & 0xC0) == 0x80; k++) first[k] = name[k];      /* the first letter, also when it is two bytes or more */
+    centred(NORMAL, x + 30, y + 54, first, 50, INK, 1);
+    d_text(NORMAL, x + 80, y + 40, name, w - 260, INK, 1); d_text(SMALL, x + 80, y + 70, at, w - 260, DIM, 1);
+    if (i < 0) d_text(SMALL, x + w - d_width(SMALL, "Signed in"), y + 52, "Signed in", 200, BLUE, 1);
+    d_box(x, y + 87, w, 1, 0, LIFT, 0.7f);
+    y += 88;
+  }
+  if (g_other_count < OTHERS) button(H_ADD_USER, 0, x, y + 28, 240, 60, "Add User", 0);
+}
+
 /* ---- setting up ---- */
 static void keyboard(float bottom)
 {
@@ -530,6 +560,7 @@ static void set_up(void)
   float bottom = py + ph, cx = px + pw / 2, w = pw - 2 * EDGE, y;
   int state = login_state;
   clip_to(px, py, pw, ph);
+  if (!tile && g_other_count && !g_set.token[0]) button(H_CANCEL_ADD, 0, px + pw - EDGE - 160, py + 12, 160, 56, "Cancel", 0);      /* another one is signed in */
   if (tile) {
     centred(BIG, cx, py + 120, "Senstream", w, INK, 1);
     centred(NORMAL, cx, py + 170, "Open in full screen to set up.", w, DIM, 1);
@@ -686,7 +717,8 @@ int ui_frame(u32 ticks, rect *film)
   press = pressed.id ? to(press, 1, 40) : 0;
   int state = drawn_login = login_state, in = state == LOGIN_IN;
   if (player_open) show_player(film);
-  else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } set_up(); }
+  else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }
+  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }
   else {
     if (!depth) { typing_login = other_server = 0; open_page(FILL_HOME, 0); }
     if (home_next && !home_next->busy && !finger.on) {      /* a newer home page takes the place of the old one, where that was */
@@ -698,9 +730,10 @@ int ui_frame(u32 ticks, rect *film)
     if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
     on_search = p && p->fill == FILL_SEARCH;
     if (settings_open) show_settings(py + (tile ? 60 : 76), bottom);
+    else if (users_open) show_users(py + (tile ? 60 : 76), bottom);
     else if (on_search) show_search(p, py + (tile ? 60 : 76), bottom);
     else if (p) show_page(p, py + (tile ? 60 : 76), bottom);
-    header(settings_open ? "Settings" : on_search ? "Search" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || depth > 1);
+    header(settings_open ? "Settings" : users_open ? "Users" : on_search ? "Search" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || users_open || depth > 1);
   }
   os_unlock(LOCK_UI);
   return 1;

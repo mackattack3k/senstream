@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = os.path.join(HERE, "build", "jellyfin")
 MEDIA = os.path.join(KEEP, "media")
 USER, PASSWORD = "tester", "made-up-for-testing"
+USER2, PASSWORD2 = "passenger", "also-made-up"                 # a second person in the car
 MOVIES = ["Nordljus (2021)", "Sista Färjan (2019)", "The Long Tunnel (2023)", "Blå Timmen (2015)", "Midnight Harbor (2024)", "Örnens Dal (2011)",
           "A Very Long Film Title That Does Not Fit Anywhere (2020)", "Rymdvarg (2022)"]
 SERIES = [("Kustvakten", 4), ("Paper Planets", 3)]
@@ -118,6 +119,7 @@ def fill(base, server):
     ask("GET", "/Startup/User"); ask("POST", "/Startup/User", {"Name": USER, "Password": PASSWORD})
     ask("POST", "/Startup/RemoteAccess", {"EnableRemoteAccess": False}); ask("POST", "/Startup/Complete")
     token = ask("POST", "/Users/AuthenticateByName", {"Username": USER, "Pw": PASSWORD})["AccessToken"]
+    ask("POST", "/Users/New", {"Name": USER2, "Password": PASSWORD2})
     c = ask("GET", "/System/Configuration"); c["MinResumeDurationSeconds"] = 30; ask("POST", "/System/Configuration", c)      # it does not remember places in short films otherwise
     kinds = [{"Type": t, "MetadataFetchers": [], "ImageFetchers": []} for t in ("Movie", "Series", "Season", "Episode", "MusicAlbum", "MusicArtist", "Audio")]
     for name, kind, folder in (("Movies", "movies", "movies"), ("TV%20Shows", "tvshows", "tv"), ("Music", "music", "music")):
