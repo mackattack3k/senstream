@@ -13,6 +13,18 @@ Films play while parked; music plays on while you drive. It is an app of its own
 > [!IMPORTANT]
 > **This project is not affiliated with Jellyfin or Volvo in any way.** The Jellyfin team has not made, supported or endorsed it: please do not ask the Jellyfin project for help with it. **No Volvo VBF files or firmware are included or will be provided.**
 
+## Screenshots
+
+From the preview on a Mac (`tools/preview.py`), which runs the same screens as the car.
+
+| Home | A film |
+|---|---|
+| <img src="docs/screenshots/home.png" width="360" alt="Home with Continue Watching, Next Up and Recently Added"> | <img src="docs/screenshots/film.png" width="360" alt="A film's page with Play and Mark played"> |
+| **Connect to your server** | **Sign in with a Quick Connect code** |
+| <img src="docs/screenshots/login.png" width="360" alt="Connect to Server with the on-screen keyboard"> | <img src="docs/screenshots/code.png" width="360" alt="A Quick Connect code to enter in Jellyfin on another device"> |
+| **Settings** | |
+| <img src="docs/screenshots/settings.png" width="360" alt="Settings: quality, languages, next episode, video delay"> | |
+
 ## How to install
 
 You need a Sensus **IHU 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
