@@ -18,9 +18,17 @@ Films play while parked; music plays on while you drive. It is an app of its own
 You need a Sensus **IHU 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
 over the internet. HTTPS on port 443 works best ([Internet](#internet)).
 
+**Through Homebrew:** open Homebrew in the car, find Senstream in its list of apps and install it.
+*Senstream is not in Homebrew's list yet; until it is, install it from a USB stick.*
+
+**From a USB stick:**
+
 1. Download the `.vbf` of the newest release under [Releases](https://github.com/mackattack3k/senstream/releases) and put it on a USB stick.
-2. In the car, open Homebrew, then **Repositories**, **Install from USB**.
-3. Parked, open Senstream, go to full screen, type your server's address and press **Connect**. Log in with Quick Connect or a password.
+2. In the car, open Homebrew, then **Repositories**, **Install from USB**, and pick Senstream.
+
+A newer version installs over the old one the same way.
+
+**Then**, parked: open Senstream, go to full screen, type your server's address and press **Connect**. Log in with Quick Connect or a password.
 
 Something wrong? Keep the stick in while you use the app: its logs land in the stick's `Senstream` folder ([Try it in the car](#try-it-in-the-car)).
 Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues).
