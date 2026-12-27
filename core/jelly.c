@@ -244,8 +244,9 @@ static int fill_movie(http *h, page *p)
   item now;
   json_str(json_key(o, "Overview"), text, sizeof text);
   read_item(&now, o);
-  jv streams = json_key(o, "MediaStreams"), it = { 0, 0 };
+  jv streams = json_key(o, "MediaStreams"), it = { 0, 0 }, source = { 0, 0 };
   int sound_lang = g_set.sound_lang ? find_stream(streams, "Audio", g_set.sound_lang) : -1, sub_lang = g_set.sub_lang ? find_stream(streams, "Subtitle", g_set.sub_lang) : -1;
+  if (sound_lang < 0 && json_next(json_key(o, "MediaSources"), &source)) sound_lang = json_int(json_key(source, "DefaultAudioStreamIndex"), -1);      /* the one the server plays when none is asked for */
   tracks.sound_count = tracks.sub_count = 0; tracks.sound_at = 0; tracks.sub_at = -1;
   while (json_next(streams, &it)) {                    /* what the settings ask for is picked at first, as playing without a pick would */
     char t[16];

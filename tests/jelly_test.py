@@ -211,11 +211,11 @@ if "JELLY" in os.environ:
     st, d = stream(al.r[0].items[0], 0, "t3"); i = json.loads(dur(d, "a:0")); check("a song: MP3 at 48 kHz", i["streams"][0]["codec_name"] == "mp3" and i["streams"][0]["sample_rate"] == "48000", i)
     eagle = next(g.r[0].items[i] for i in range(8) if g.r[0].items[i].name.decode().startswith("Örnens")); ep = page(4, eagle)
     print("      ", [ep.sounds[i].name.decode() for i in range(ep.sound_count)], [ep.subs[i].name.decode() for i in range(ep.sub_count)])
-    check("a film with two languages: two sounds and two subtitles, the first sound and none picked", (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at) == (2, 2, 0, -1), (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at))
-    S.sound_lang, S.sub_lang = 2, 1; ep2 = page(4, eagle)       # English sound, Swedish subtitles
-    check("the settings' languages are picked at first", (ep2.sound_at, ep2.sub_at) == (1, 0), (ep2.sound_at, ep2.sub_at))
+    check("a film with two languages: two sounds and two subtitles, the file's default sound and no subtitles picked", (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at) == (2, 2, 1, -1), (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at))
+    S.sound_lang, S.sub_lang = 1, 2; ep2 = page(4, eagle)       # Swedish sound, English subtitles
+    check("the settings' languages are picked at first", (ep2.sound_at, ep2.sub_at) == (0, 1), (ep2.sound_at, ep2.sub_at))
     lib.jelly_stream(h, C.byref(eagle), 0, b"t4", path, 1200); asked = path.value.decode()
-    check("and asked for, with nothing picked", "audioStreamIndex=%d&" % ep.sounds[1].index in asked + "&" and "subtitleStreamIndex=%d&" % ep.subs[0].index in asked, asked)
+    check("and asked for, with nothing picked", "audioStreamIndex=%d&" % ep.sounds[0].index in asked + "&" and "subtitleStreamIndex=%d&" % ep.subs[1].index in asked, asked)
     pick = Item.from_buffer_copy(eagle); pick.pick_sound, pick.pick_subs = ep.sounds[0].index + 1, -1
     lib.jelly_stream(h, C.byref(pick), 0, b"t5", path, 1200); asked = path.value.decode()
     check("a pick wins over the settings, and subtitles can be off", "audioStreamIndex=%d&" % ep.sounds[0].index in asked + "&" and "subtitleStreamIndex" not in asked, asked)

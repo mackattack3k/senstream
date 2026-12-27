@@ -60,7 +60,7 @@ def picture(path, title, hue, size):
 
 
 def film(path, seconds, hue, size="1280x720", tracks=False):
-    """tracks: two languages of sound, Swedish first, and subtitles in both, for picking them"""
+    """tracks: two languages of sound, Swedish first but English the default, and subtitles in both, for picking them"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tone = lambda f: ["-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*%d*t)*lt(mod(t,1),0.1)':s=48000:d=%d" % (f, seconds)]
     more = []
@@ -68,7 +68,7 @@ def film(path, seconds, hue, size="1280x720", tracks=False):
         for lang, words in (("swe", "Hej"), ("eng", "Hello")):
             open(path + "." + lang + ".srt", "w").write("".join("%d\n00:00:%02d,000 --> 00:00:%02d,000\n%s %d\n\n" % (k + 1, k * 5, k * 5 + 4, words, k + 1) for k in range(10)))
         more = tone(1500) + ["-i", path + ".swe.srt", "-i", path + ".eng.srt", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map", "4:s", "-c:s", "srt",
-                             "-metadata:s:a:0", "language=swe", "-metadata:s:a:1", "language=eng", "-metadata:s:s:0", "language=swe", "-metadata:s:s:1", "language=eng"]
+                             "-metadata:s:a:0", "language=swe", "-metadata:s:a:1", "language=eng", "-disposition:a:0", "0", "-disposition:a:1", "default", "-metadata:s:s:0", "language=swe", "-metadata:s:s:1", "language=eng"]
     ffmpeg("-f", "lavfi", "-i", "testsrc2=s=%s:r=24:d=%d,hue=h=%d" % (size, seconds, hue * 360), *tone(500 + hue * 600), *more,
            "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", "-shortest", path)
     for lang in ("swe", "eng") if tracks else (): os.remove(path + "." + lang + ".srt")
@@ -79,7 +79,7 @@ def song(path, tone, title, artist, album, number):
            "-metadata", "track=%d" % number, "-c:a", "flac", path)
 
 
-MEDIA_KIND = "2"                                         # raise it when the films change: what was made before is made again
+MEDIA_KIND = "3"                                         # raise it when the films change: what was made before is made again
 
 
 def media():

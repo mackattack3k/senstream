@@ -126,11 +126,12 @@ static void story(const char *server_, const char *name, const char *pass)
   int eagle = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "rnens Dal") >= 0) eagle = i;
   tap(H_CARD, 0, eagle); until(filled, 20000); run_ms(250);
   check("a film with two languages shows Audio and Subtitles", top()->fill == FILL_MOVIE && find_spot(H_TRACK, 0, -1) && find_spot(H_TRACK, 1, -1) && top()->sound_count == 2 && top()->sub_count == 2);
-  tap(H_TRACK, 0, -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1); check("a press goes to the next one", top()->sound_at == 1 && top()->sub_at == 1);
+  check("the file's default sound is picked at first, and no subtitles", top()->sound_at == 1 && top()->sub_at == -1);
+  tap(H_TRACK, 0, -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1); check("a press goes to the next one", top()->sound_at == 0 && top()->sub_at == 1);
   tap(H_TRACK, 1, -1); check("subtitles go round through Off", top()->sub_at == -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1);
   int s1 = started; tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1);
-  check("play takes them along", started == s1 + 1 && ui_queue[0].pick_sound == top()->sounds[1].index + 1 && ui_queue[0].pick_subs == top()->subs[1].index + 1);
-  tap(H_BACK, -1, -1); run_ms(300); until(filled, 20000); run_ms(300); check("and they stay picked after playing", top()->sound_at == 1 && top()->sub_at == 1);
+  check("play takes them along", started == s1 + 1 && ui_queue[0].pick_sound == top()->sounds[0].index + 1 && ui_queue[0].pick_subs == top()->subs[1].index + 1);
+  tap(H_BACK, -1, -1); run_ms(300); until(filled, 20000); run_ms(300); check("and they stay picked after playing", top()->sound_at == 0 && top()->sub_at == 1);
   tap(H_BACK, -1, -1); run_ms(250); tap(H_CARD, 0, eagle == 0 ? 1 : 0); until(filled, 20000); run_ms(250);
   check("a film with one sound and no subtitles shows neither", top()->fill == FILL_MOVIE && !find_spot(H_TRACK, -1, -1));
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); }
