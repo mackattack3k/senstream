@@ -67,6 +67,8 @@ static void pour(const u8 *p, u32 k)
     p += m; k -= m;
   }
 }
+static const char NO_SUBS[] = "The server could not add the subtitles, so they are off.";
+static volatile u32 no_subs_at;                        /* when it was said: it goes after a while, it is over the film */
 static int fetch_film(http *h)                         /* gives pipe_end */
 {
   static u8 piece[16384];
@@ -80,6 +82,7 @@ static int fetch_film(http *h)                         /* gives pipe_end */
     LOG("[player] the server cannot give it with subtitles drawn in; without them");
     http_close(h);
     cur.pick_subs = -1;
+    no_subs_at = GetTickCount(); text = NO_SUBS;
     return fetch_film(h);
   }
   if (status != 200) {
@@ -381,6 +384,7 @@ void player_hidden(void) { if (film()) player_stop(); }      /* music goes on; t
 void player_beat(void)
 {
   static const char *said = "";
+  if (text == NO_SUBS && GetTickCount() - no_subs_at > 8000) text = "";
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
   if (car_moving && film() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }

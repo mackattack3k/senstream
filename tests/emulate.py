@@ -803,7 +803,9 @@ def story_server():
         tap(40, 100); advance(1500); tap_on("Örnen"); check("a film with subtitles to pick", until(lambda: sees("Subtitles"), 9000), screen()); advance(400)
         tap_on("Subtitles"); advance(300); tap_on("Play"); n = len(Gl.shown); check("it plays with subtitles asked for", until(lambda: len(Gl.shown) > n + 50, 30000), the_log()[-1500:])
         drawn = " subtitles " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
-        check("drawn in by the server, or without them when it cannot", ("without them" in the_log()) != drawn, the_log()[-1500:]); tap(40, 100); advance(2500)
+        check("drawn in by the server, or without them when it cannot", ("without them" in the_log()) != drawn, the_log()[-1500:])
+        if not drawn: check("and it says so, for a while", "[player] the screen says: The server could not add the subtitles" in the_log() and (advance(9000) or not sees("couldnotaddthesubtitles")), screen())
+        tap(100, 200); advance(300); tap(40, 100); advance(2500)      # the first touch brings the controls back
     advance(30000); check("with nothing to fetch the registration is given back", [c for c in Net.calls if c[0] == "control"][-1] == ("control", 1), Net.calls[-3:])
     kept = open(os.path.join(DATA, "settings.txt")).read(); mine = kept.split("token=")[1].split()[0]; check("the login is kept for the next start", len(mine) > 20)
     said = the_log(); check("the log tells the requests, the presses, the film, the speed and the health", all(w in said for w in ("[http] POST /Users/AuthenticateWithQuickConnect: 200", "[http] GET /Videos/#/stream.ts: 200", "[ui] pressed: connect", "[player] play: film, from 0 ms", "kB/s came", "[health] memory 40%", "[settings] server: http, port %d" % port)), said[-3000:])
