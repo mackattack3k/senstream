@@ -134,11 +134,12 @@ static int open_item(const item *i, const row *r, int index)
 }
 static void set(int which, int by)
 {
-  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay };
-  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0 };
+  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video };
+  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0, 2 };
   if (which == 5) { int d = *v[5] + 25 * by; if (d >= -300 && d <= 500) *v[5] = d; }
   else *v[which] = (*v[which] + by + count[which]) % count[which];
   settings_save(); settings_tell();
+  if (which == 6) os_log("[settings] video while driving is turned %s", g_set.drive_video ? "on" : "off");
 }
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
@@ -426,8 +427,8 @@ static float set_row(int which, float y, const char *name, const char *value, in
   float x = px + EDGE, w = pw - 2 * EDGE, r = x + w;
   float q = on < 3 ? hot(H_SET, which, 0, x, y, w, 76) : 0;
   if (q > 0) d_box(x - 8, y + 2, w + 16, 72, 10, CARD, q);
-  d_text(NORMAL, x, y + 47, name, w - 300, INK, 1);
-  if (on < 2) { static float k[6]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
+  d_text(NORMAL, x, y + 47, name, on < 2 ? w - 90 : w - 300, INK, 1);      /* a switch needs less room than a choice */
+  if (on < 2) { static float k[7]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
   else if (on == 2) d_text(NORMAL, r - d_width(NORMAL, value), y + 47, value, 280, BLUE, 1);
   else {
     button(H_LESS, which, r - 270, y + 10, 70, 56, "\xE2\x88\x92", 0); button(H_MORE, which, r - 70, y + 10, 70, 56, "+", 0);
@@ -456,6 +457,8 @@ static void show_settings(float top, float bottom)
   y = set_row(5, y, "Video Delay", t, 3);
   y = set_row(0, y, "Validate certificate", "", g_set.check);
   if (str_find(g_set.address, "http://") == 0) { int n = d_lines(SMALL, px + EDGE, y + 34, "This connection is not secure. Others on the network may be able to read your password.", pw - 2 * EDGE, 28, 3, RED, 1, 1); y += 18 + 28 * (float)n; }
+  y = set_row(6, y, "Allow video while driving (dangerous)", "", g_set.drive_video);
+  { int n = d_lines(SMALL, px + EDGE, y + 34, "Watching video while driving is dangerous, and against the law in many countries. You are responsible for using this. It turns off when the app starts again.", pw - 2 * EDGE, 28, 4, RED, 1, 1); y += 18 + 28 * (float)n; }
   y += 24;
   button(H_LOGOUT, 0, px + EDGE, y, 220, 60, "Sign Out", 0); button(H_CLIP, 0, px + EDGE + 240, y, 300, 60, "Test clip from USB", 0);
   y += 90;

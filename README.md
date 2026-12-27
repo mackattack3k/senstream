@@ -12,6 +12,7 @@ for help with it.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
 - Login with Quick Connect or a password. It is kept until you log out.
 - Settings: video quality, sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
+- Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 
 All of it passes in the emulator against a real Jellyfin 12.4. **None of it has run in a car yet.** Live TV and books are left out.

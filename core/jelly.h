@@ -13,6 +13,7 @@ typedef struct {
   int sound_lang, sub_lang;                            /* in LANGS; 0: as the film has it, or no subtitles */
   int autoplay;                                        /* the next episode by itself */
   int delay;                                           /* ms that the pictures are held back, for speakers that lag */
+  int drive_video;                                     /* 1: films also while driving. Dangerous; not kept, so off at every start */
 } settings;
 extern settings g_set;
 void settings_load(void);

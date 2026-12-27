@@ -117,7 +117,10 @@ static void story(const char *server_, const char *name, const char *pass)
   check("the settings open every time, 40 times", opened == 40); printf("      %d of 40\n", opened);
   tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_SET, 1, -1); tap(H_MORE, 5, -1); tap(H_SET, 4, -1); check("settings change", g_set.quality == 2 && g_set.delay == 25 && !g_set.autoplay);
   u32 n; char *file = (char *)os_load("settings.txt", &n); check("and are kept", strstr(file, "quality=2") && strstr(file, "sound_delay=25") && strstr(file, "autoplay=0")); os_free(file);
-  for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500); tap(H_BACK, -1, -1);
+  for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500);
+  check("video while driving is off at first", !g_set.drive_video); tap(H_SET, 6, -1); check("and can be turned on", g_set.drive_video == 1);
+  file = (char *)os_load("settings.txt", &n); check("but is not kept, so a new start has it off", file && !strstr(file, "drive")); os_free(file);
+  tap(H_SET, 6, -1); check("and off again", !g_set.drive_video); tap(H_BACK, -1, -1);
   /* the login ends on the server */
   str_copy(g_set.token, sizeof g_set.token, "0123456789abcdef0123456789abcdef"); if (depth > 1) tap(H_BACK, -1, -1); run_ms(100); int f = -1; for (int i = 0; i < top()->rows; i++) if (str_eq(top()->r[i].title, "Movies")) f = i;
   for (int i = 0; i < 4; i++) swipe(400, 400, 400, 900); run_ms(2500); tap(H_ALL, f, 0); until(refused, 20000); run_ms(200); check("a login that the server has ended leads back to the setup, in words", login_state == LOGIN_FAILED && !depth && find_spot(H_CONNECT, -1, -1) && str_find(login_text, "sign in again") >= 0);

@@ -319,9 +319,11 @@ static DWORD reader(void *unused)
 /* ---- the window's thread ---- */
 static const char PARKED[] = "Video is only available while parked.", HELD[] = "The app closed unexpectedly the last time a video started. Press play to try again.";
 static int film(void) { return clip_mode || list[list_at].playable != 2; }
+static int held_back(void) { return film() && car_moving && !g_set.drive_video; }      /* only while parked, unless the setting says otherwise */
 static void go(void)                                   /* with LOCK_PLAY */
 {
-  if (film() && car_moving) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
+  if (held_back()) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
+  if (film() && car_moving) LOG("[player] a film starts while driving: video while driving is turned on");
   if (film() && video_state == VIDEO_HELD) { text = HELD; if (player_state != PLAYER_IDLE) halt = 1; return; }
   text = "";
   begin = 1; halt = 1;                                 /* ends what is playing; the reader takes halt back when it begins */
@@ -347,7 +349,7 @@ void player_toggle(void)
     player_state = PLAYER_PAUSED;
     sound_play(0);
     LOG("[player] paused");
-  } else if (car_moving && film()) text = PARKED;
+  } else if (held_back()) text = PARKED;
   else if (player_state == PLAYER_PAUSED) {
     LOG("[player] goes on");
     text = "";
@@ -377,7 +379,7 @@ void player_beat(void)
   static const char *said = "";
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
-  if (car_moving && film() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
+  if (held_back() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
   if (player_state != PLAYER_PLAYING) { dry = 0; return; }
   if (sound_state == SOUND_REFUSED && !silent) {
     if (film()) { to_silence("no sound: the ticks are the clock now"); sound_play(0); text = "No sound. The car is not allowing audio right now."; }
