@@ -24,7 +24,7 @@ static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endors
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
-  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_NOTHING };
+  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SHUFFLE, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -146,7 +146,7 @@ static void set(int which, int by)
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
-  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop" };
+  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop", [H_SHUFFLE] = "shuffle" };
 static int act(const spot *s)
 {
   if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : "");
@@ -165,6 +165,17 @@ static int act(const spot *s)
   case H_AGAIN: if (p && !p->busy) { int f = p->fill; item a = p->about; throw_away(p); depth--; open_page(f, &a); } break;
   case H_PLAY: if (p) return start_one(&p->about, p->about.at); break;
   case H_PLAY_START: if (p) return start_one(&p->about, 0); break;
+  case H_SHUFFLE:                                      /* the songs of the list, mixed */
+    if (p && p->loaded && p->rows) {
+      u32 r[1];
+      ui_count = 0;
+      for (int k = 0; k < p->r[0].count && ui_count < QUEUE_MOST; k++) if (p->r[0].items[k].type == T_SONG) ui_queue[ui_count++] = p->r[0].items[k];
+      if (!ui_count) break;
+      for (int k = ui_count - 1; k > 0; k--) { os_random((u8 *)r, sizeof r); int o = (int)(r[0] % (u32)(k + 1)); item t = ui_queue[k]; ui_queue[k] = ui_queue[o]; ui_queue[o] = t; }
+      ui_at = 0; ui_from = 0; player_open = 1; touched = now;
+      return UI_START;
+    }
+    break;
   case H_KEY: type(s->a); break;
   case H_FIELD: field = s->a; break;
   case H_CHECK: g_set.check = !g_set.check; break;
@@ -343,6 +354,7 @@ static float about(page *p, float y)                   /* what is at the top of 
   char t[120], l[20];
   if (i->length) { clock_text(l, sizeof l, i->length); fmt(t, sizeof t, i->sub[0] ? "%s   %s" : "%s%s", i->sub, l); } else str_copy(t, sizeof t, i->sub);
   d_text(SMALL, tx, ty, t, w, DIM, 1);
+  if (p->fill == FILL_ALBUM && p->loaded && p->rows && p->r[0].count > 1) button(H_SHUFFLE, 0, tx, y + h - 60 < ty + 20 ? ty + 20 : y + h - 60, 200, 60, "Shuffle", 0);
   if (p->fill != FILL_MOVIE) return y + h + 28;
   float by = y + h - 60;
   if (by < ty + 20) by = ty + 20;

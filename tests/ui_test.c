@@ -114,6 +114,10 @@ static void story(const char *server_, const char *name, const char *pass)
   check("a playlist opens as a list", depth == 2 && top()->fill == FILL_ALBUM && top()->about.type == T_PLAYLIST && top()->r[0].count == 3 && top()->r[0].shape == SHAPE_LIST);
   s0 = started; tap(H_CARD, 0, 1); check("a song in it brings the whole list, in its order", started == s0 + 1 && ui_count == 3 && ui_at == 1 && str_eq(ui_queue[0].id, top()->r[0].items[0].id) && str_eq(ui_queue[2].id, top()->r[0].items[2].id));
   tap(H_STOP, -1, -1); check("and stops", fake.show == SHOW_NOTHING); run_ms(300);
+  s0 = started; tap(H_SHUFFLE, -1, -1);
+  int each = ui_count == 3; for (int k = 0; k < 3; k++) { int seen = 0; for (int q = 0; q < ui_count; q++) seen += str_eq(ui_queue[q].id, top()->r[0].items[k].id); each &= seen == 1; }
+  check("Shuffle plays every song once, from the first of the mix", started == s0 + 1 && each && ui_at == 0);
+  tap(H_STOP, -1, -1); run_ms(300);
   /* settings, from wherever the home page has been scrolled to */
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
   int opened = 0;
