@@ -9,9 +9,14 @@ for help with it.
 
 - Rows for Continue Watching, Next Up, Movies, TV, Music and whatever other libraries there are; "See all" opens a library. What you starred in Jellyfin comes last, in Favorites and Favorite Music.
 - A film or an episode opens its page first: title, description, Resume and From the start. Nothing plays before you press.
+- Its page shows Audio and Subtitles when the film has more than one sound or any subtitles; the languages in the settings are picked at first.
+- Mark played on that page, and press again to undo.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
-- Login with Quick Connect or a password. It is kept until you log out.
+- A playlist opens like an album and plays on in its own order. Both have Shuffle.
+- Search for films, shows, episodes, albums, artists and songs, in full screen.
+- Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.
 - Settings: video quality, sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
+- Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 
 All of it passes in the emulator against a real Jellyfin 12.4. **None of it has run in a car yet.** Live TV and books are left out.
