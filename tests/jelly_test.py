@@ -191,6 +191,8 @@ if "JELLY" in os.environ:
     film = next(g.r[0].items[i] for i in range(8) if "Blå" in g.r[0].items[i].name.decode()); check("Swedish letters", film.name.decode().startswith("Blå Timmen")); m = page(4, film); check("a film's own page", m.loaded and m.about.length > 50000, m.error)
     series = rows["TV Shows"].items[0]; look = Item(); look.id = series.series or series.id; sp = page(2, look); check("a series has its season with episodes", sp.rows == 1 and sp.r[0].count in (3, 4), (sp.rows, sp.r[0].count)); print("      ", names(sp.r[0]), sp.r[0].items[0].sub.decode())
     al = page(3, rows["Music"].items[0]); check("an album has its 3 songs in order", al.r[0].count == 3 and al.r[0].items[0].playable == 2 and [al.r[0].items[i].number for i in range(3)] == [1, 2, 3], names(al.r[0]))
+    check("playlists come last, square", list(rows)[-1] == "Playlists" and rows["Playlists"].shape == 1 and rows["Playlists"].count == 1, list(rows))
+    pl_ = page(3, rows["Playlists"].items[0]); check("a playlist has its songs in its own order", names(pl_.r[0]) == ["Track Ö 3", "Track Å 1", "Track Ö 2"], names(pl_.r[0]))
     print("---- streams")
     h = lib.http_new(None); nxt = Item(); eps = sp.r[0]
     check("the next episode", lib.jelly_next(h, C.byref(eps.items[0]), C.byref(nxt)) == 1 and nxt.id == eps.items[1].id); check("none after the last", lib.jelly_next(h, C.byref(eps.items[eps.count - 1]), C.byref(nxt)) == 0)

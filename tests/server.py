@@ -131,6 +131,9 @@ def fill(base, server):
     for i in ask("GET", "/Items?recursive=true&includeItemTypes=Movie,Episode")["Items"]:
         if not i["Name"].startswith("Sista"): d = ask("GET", "/Items/" + i["Id"]); d["Overview"] = ABOUT; ask("POST", "/Items/" + i["Id"], d)      # one has none
         if i["Name"].startswith(("Midnight", "Rymdvarg")): ask("POST", "/UserItems/%s/UserData" % i["Id"], {"PlaybackPositionTicks": 20 * 10 ** 7})      # half seen: Continue Watching has a row. Not those that emulate.py plays
+    songs = {i["Name"]: i["Id"] for i in ask("GET", "/Items?recursive=true&includeItemTypes=Audio")["Items"]}
+    me = ask("GET", "/Users/Me")["Id"]
+    ask("POST", "/Playlists", {"Name": "Road Trip", "Ids": [songs[n] for n in ("Track Ö 3", "Track Å 1", "Track Ö 2")], "UserId": me, "MediaType": "Audio"})      # not in album order
 
 
 if __name__ == "__main__":

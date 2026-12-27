@@ -23,7 +23,7 @@ typedef struct { const char *name, *code, *other; } language;
 extern const language LANGS[LANG_COUNT];
 
 /* ---- what there is to see and hear ---- */
-enum { T_MOVIE, T_SERIES, T_SEASON, T_EPISODE, T_ALBUM, T_ARTIST, T_SONG, T_FOLDER, T_OTHER };
+enum { T_MOVIE, T_SERIES, T_SEASON, T_EPISODE, T_ALBUM, T_ARTIST, T_SONG, T_FOLDER, T_PLAYLIST, T_OTHER };
 typedef struct {
   char id[36], art[36], tag[36], wide[36];             /* art: whose picture it is, "" for none. wide: the tag of a film's wide one */
   char series[36];

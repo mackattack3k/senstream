@@ -85,7 +85,7 @@ static void read_item(item *i, jv o)
 {
   char t[40];
   static const struct { const char *name; int type; } types[] = { { "Movie", T_MOVIE }, { "Series", T_SERIES }, { "Season", T_SEASON }, { "Episode", T_EPISODE },
-    { "MusicAlbum", T_ALBUM }, { "MusicArtist", T_ARTIST }, { "Audio", T_SONG }, { "Folder", T_FOLDER }, { "CollectionFolder", T_FOLDER }, { "BoxSet", T_FOLDER }, { "Playlist", T_FOLDER } };
+    { "MusicAlbum", T_ALBUM }, { "MusicArtist", T_ARTIST }, { "Audio", T_SONG }, { "Folder", T_FOLDER }, { "CollectionFolder", T_FOLDER }, { "BoxSet", T_FOLDER }, { "Playlist", T_PLAYLIST } };
   memset(i, 0, sizeof *i);
   json_str(json_key(o, "Id"), i->id, sizeof i->id);
   json_str(json_key(o, "Name"), i->name, sizeof i->name);
@@ -179,7 +179,7 @@ static int fill_home(http *h, page *p)
     while (k < 3 && !str_eq(kind, order[k])) k++;
     if (k != turn || str_eq(kind, "livetv") || str_eq(kind, "books")) continue;
     json_str(json_key(it, "Id"), id, sizeof id); json_str(json_key(it, "Name"), name, sizeof name);
-    r = new_row(p, name, k == 2 ? SHAPE_SQUARE : SHAPE_TALL);
+    r = new_row(p, name, k == 2 || str_eq(kind, "playlists") ? SHAPE_SQUARE : SHAPE_TALL);
     str_copy(r->parent, sizeof r->parent, id);
     fmt(path, sizeof path, "/Items/Latest?limit=16&parentId=%s" ART, id);
     into_row(h, r, path, "");
@@ -225,7 +225,8 @@ static int fill_album(http *h, page *p)
 {
   char path[300];
   row *r = new_row(p, "", SHAPE_LIST);
-  fmt(path, sizeof path, "/Items?parentId=%s&recursive=true&mediaTypes=Audio&sortBy=ParentIndexNumber,IndexNumber,SortName&limit=300" ART, p->about.id);
+  if (p->about.type == T_PLAYLIST) fmt(path, sizeof path, "/Items?parentId=%s&limit=300" ART, p->about.id);      /* in its own order */
+  else fmt(path, sizeof path, "/Items?parentId=%s&recursive=true&mediaTypes=Audio&sortBy=ParentIndexNumber,IndexNumber,SortName&limit=300" ART, p->about.id);
   if (into_row(h, r, path, "Items") < 0) return 0;
   r->total = r->count;
   keep_row(p, r);
