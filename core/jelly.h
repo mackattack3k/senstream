@@ -72,7 +72,8 @@ void jelly_switch(int other);                          /* g_others[other] uses i
 void jelly_add(void);                                  /* the one using it goes to g_others, and a new one can sign in */
 void jelly_cancel(void);
 enum { REPORT_START, REPORT_PROGRESS, REPORT_STOP };
-void jelly_report(int what, const item *i, const char *session, u32 at, int paused);
+int jelly_who(void);                                   /* the login used now, as a number that changes with every change of login */
+void jelly_report(int what, const item *i, const char *session, u32 at, int paused, int who);      /* who: jelly_who when it began to play. Sent only with that login */
 
 /* for threads of their own, with a connection of their own */
 int jelly_server(server *s);

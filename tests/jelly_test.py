@@ -207,10 +207,12 @@ if "JELLY" in os.environ:
     st, d = stream(film, 40000, "t2"); i = json.loads(dur(d, "v:0")); check("from 40 s on only the rest comes", 15 < float(i["format"]["duration"]) < 25, i["format"])
     st, d = stream(al.r[0].items[0], 0, "t3"); i = json.loads(dur(d, "a:0")); check("a song: MP3 at 48 kHz", i["streams"][0]["codec_name"] == "mp3" and i["streams"][0]["sample_rate"] == "48000", i)
     print("---- resuming")
-    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int]
+    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int, C.c_int]
     long_ = max((g.r[0].items[i] for i in range(8)), key=lambda x: x.length)
-    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0)
+    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0, lib.jelly_who())
     time.sleep(1.5); again = page(0); check("a film stopped halfway is under Continue Watching, at its place", again.r[0].title == b"Continue Watching" and any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)), [again.r[i].title for i in range(again.rows)])
+    lib.jelly_report(2, C.byref(long_), b"t10", 20000, 0, lib.jelly_who() - 1); time.sleep(1.5); again = page(0)
+    check("a report made under the login before is not sent", any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)))
     print("---- logging out")
     lib.jelly_logout(); check("the login is gone from the disk too", until(lambda: state() == 0) and tok.decode() not in open(TMP + "/settings.txt").read())
     try: api("GET", "/Users/Me", token=tok.decode()); gone = False

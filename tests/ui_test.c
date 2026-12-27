@@ -126,8 +126,10 @@ static void story(const char *server_, const char *name, const char *pass)
   int shows = -1, episodes = -1; for (int i = 0; i < top()->rows; i++) { if (str_eq(top()->r[i].title, "Shows")) shows = i; if (str_eq(top()->r[i].title, "Episodes")) episodes = i; }
   check("it finds the series and its episodes, by kind", shows == 0 && episodes == 1 && top()->r[0].count == 1 && top()->r[1].count == 4 && top()->rows == 2);
   check("and the keyboard goes away", !find_spot(H_KEY, -1, -1));
-  tap(H_CARD, shows, 0); until(filled, 20000); run_ms(250); check("a series found opens its page", depth == 3 && top()->fill == FILL_SERIES); tap(H_BACK, -1, -1); run_ms(250);
-  check("back leads to what was found", depth == 2 && top()->rows == 2);
+  tap(H_CARD, shows, 0); until(filled, 20000); run_ms(250); check("a series found opens its page", depth == 3 && top()->fill == FILL_SERIES);
+  tap(H_SEARCH, -1, -1); run_ms(100); word("paper"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250); check("a search from there", depth == 4 && top()->rows > 0);
+  tap(H_BACK, -1, -1); run_ms(250); tap(H_BACK, -1, -1); run_ms(250);
+  check("back leads to what was found, with its own words", depth == 2 && top()->rows == 2 && str_eq(words, "kustvakten") && !find_spot(H_KEY, -1, -1));
   tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("f"); tap(H_KEY, 0xF6, -1); word("rsta"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
   check("letters like \xC3\xB6 find too", str_eq(words, "f\xC3\xB6rsta") && top()->rows == 1 && str_eq(top()->r[0].title, "Albums") && top()->r[0].count == 1);
   tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("zzzq"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);

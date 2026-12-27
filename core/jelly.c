@@ -287,7 +287,7 @@ static int fill_search(http *h, page *p)               /* one question, then a r
 {
   static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
     { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
-  char path[420], words[310];
+  char path[520], words[310];                          /* 99 bytes typed are at most 297 written as %XX, and the rest of the path is under 200 */
   url_text(words, sizeof words, p->about.name);
   fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
   u8 *t = ask(h, "GET", path, 0, 0);
@@ -299,7 +299,7 @@ static int fill_search(http *h, page *p)               /* one question, then a r
     for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); count += one.type == KINDS[k].type; }
     if (!count) continue;
     row *r = new_row(p, KINDS[k].title, KINDS[k].shape);
-    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) break;
+    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) { os_free(t); return 0; }      /* the error and Retry, not "nothing found" */
     r->cap = count;
     for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); if (one.type == KINDS[k].type) r->items[r->count++] = one; }
     r->total = r->count;
@@ -445,17 +445,18 @@ typedef struct { int what, gen; page *p; char text[640]; } job;      /* gen: log
 #define JOBS 16
 static job jobs[JOBS];
 static u32 jobs_in, jobs_out;
-static void put(int what, page *p, const char *a, const char *b)
+static void put_as(int what, page *p, const char *a, const char *b, int gen)
 {
   os_lock(LOCK_JOBS);
   if (jobs_in - jobs_out < JOBS) {
     job *j = &jobs[jobs_in++ % JOBS];
-    j->what = what; j->p = p; j->gen = login_gen;
+    j->what = what; j->p = p; j->gen = gen;
     str_copy(j->text, 256, a ? a : "");
     str_copy(j->text + 256, sizeof j->text - 256, b ? b : "");
   } else { os_log("[jelly] too much to do at once, job %d is dropped", what); if (p) p->busy = 0; }
   os_unlock(LOCK_JOBS);
 }
+static void put(int what, page *p, const char *a, const char *b) { put_as(what, p, a, b, login_gen); }
 
 static void work(http *h, job *j)
 {
@@ -474,7 +475,8 @@ static void work(http *h, job *j)
     os_lock(LOCK_UI); p->loaded = ok || (p->fill == FILL_MOVIE && p->loaded); p->more = 0; p->busy = 0; os_unlock(LOCK_UI);
   } else if (j->what == JOB_CONNECT) connect_work(h, str_int(j->text, 0));
   else if (j->what == JOB_PASSWORD) password_work(h, j->text, j->text + 256);
-  else if (j->what == JOB_REPORT) { if (j->gen == login_gen) os_free(ask(h, "POST", j->text, j->text + 256, 0)); else os_log("[jelly] a report of the one before is not sent"); }
+  else if (j->what == JOB_REPORT) { if (j->gen == login_gen)      /* login_gen only changes on this thread: it cannot change before ask() is done */
+ os_free(ask(h, "POST", j->text, j->text + 256, 0)); else os_log("[jelly] a report of the one before is not sent"); }
   else if (j->what == JOB_SWITCH) switch_work(str_int(j->text, -1));
   else if (j->what == JOB_ADD) add_work();
   else {
@@ -510,14 +512,15 @@ void jelly_logout(void) { login_state = LOGIN_WORKING; put(JOB_LOGOUT, 0, 0, 0);
 void jelly_switch(int other) { char t[12]; fmt(t, sizeof t, "%d", other); turn++; login_switching = 1; put(JOB_SWITCH, 0, t, 0); }
 void jelly_add(void) { turn++; login_switching = 1; put(JOB_ADD, 0, 0, 0); }
 
-void jelly_report(int what, const item *i, const char *session, u32 at, int paused)
+int jelly_who(void) { return login_gen; }
+void jelly_report(int what, const item *i, const char *session, u32 at, int paused, int who)
 {
   char body[384], ticks[16];
   if (!i->id[0]) return;
   fmt(ticks, sizeof ticks, at ? "%u0000" : "0", at);   /* 10000 to a ms */
   fmt(body, sizeof body, "{\"ItemId\":\"%s\",\"MediaSourceId\":\"%s\",\"PlaySessionId\":\"%s\",\"PositionTicks\":%s,\"IsPaused\":%s,\"CanSeek\":true,\"PlayMethod\":\"Transcode\"}",
       i->id, i->id, session, ticks, paused ? "true" : "false");
-  put(JOB_REPORT, 0, what == REPORT_START ? "/Sessions/Playing" : what == REPORT_STOP ? "/Sessions/Playing/Stopped" : "/Sessions/Playing/Progress", body);
+  put_as(JOB_REPORT, 0, what == REPORT_START ? "/Sessions/Playing" : what == REPORT_STOP ? "/Sessions/Playing/Stopped" : "/Sessions/Playing/Progress", body, who);
 }
 
 /* ---- streams ---- */

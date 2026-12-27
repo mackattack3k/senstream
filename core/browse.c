@@ -164,7 +164,10 @@ static int act(const spot *s)
     if (player_open) { player_open = 0; return pl.show != SHOW_NOTHING && !pl.sound_only ? UI_STOP : UI_NOTHING; }
     if (settings_open) settings_open = 0;
     else if (users_open) users_open = 0;
-    else if (depth > 1) throw_away(stack[--depth]);
+    else if (depth > 1) {
+      throw_away(stack[--depth]);
+      if (stack[depth - 1]->fill == FILL_SEARCH) { str_copy(words, sizeof words, stack[depth - 1]->about.name); field = 4; }      /* its own words again, after a search further in */
+    }
     break;
   case H_CARD: if (p && !(p->busy && !p->loaded) && s->a < p->rows && s->b < p->r[s->a].count) return open_item(&p->r[s->a].items[s->b], &p->r[s->a], s->b); break;
   case H_ALL: if (p && s->a < p->rows) { item l; memset(&l, 0, sizeof l); l.type = T_FOLDER; str_copy(l.id, sizeof l.id, p->r[s->a].parent); str_copy(l.name, sizeof l.name, p->r[s->a].title); l.number = p->r[s->a].shape; open_page(FILL_GRID, &l); } break;
