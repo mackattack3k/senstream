@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = os.path.join(HERE, "build", "jellyfin")
 MEDIA = os.path.join(KEEP, "media")
 USER, PASSWORD = "tester", "made-up-for-testing"
+USER2, PASSWORD2 = "passenger", "also-made-up"                 # a second person in the car
 MOVIES = ["Nordljus (2021)", "Sista Färjan (2019)", "The Long Tunnel (2023)", "Blå Timmen (2015)", "Midnight Harbor (2024)", "Örnens Dal (2011)",
           "A Very Long Film Title That Does Not Fit Anywhere (2020)", "Rymdvarg (2022)"]
 SERIES = [("Kustvakten", 4), ("Paper Planets", 3)]
@@ -59,10 +60,19 @@ def picture(path, title, hue, size):
     os.makedirs(os.path.dirname(path), exist_ok=True); im.save(path, quality=88)
 
 
-def film(path, seconds, hue, size="1280x720"):
+def film(path, seconds, hue, size="1280x720", tracks=False):
+    """tracks: two languages of sound, Swedish first but English the default, and subtitles in both, for picking them"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=%s:r=24:d=%d,hue=h=%d" % (size, seconds, hue * 360), "-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*%d*t)*lt(mod(t,1),0.1)':s=48000:d=%d" % (500 + hue * 600, seconds),
+    tone = lambda f: ["-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*%d*t)*lt(mod(t,1),0.1)':s=48000:d=%d" % (f, seconds)]
+    more = []
+    if tracks:
+        for lang, words in (("swe", "Hej"), ("eng", "Hello")):
+            open(path + "." + lang + ".srt", "w").write("".join("%d\n00:00:%02d,000 --> 00:00:%02d,000\n%s %d\n\n" % (k + 1, k * 5, k * 5 + 4, words, k + 1) for k in range(10)))
+        more = tone(1500) + ["-i", path + ".swe.srt", "-i", path + ".eng.srt", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map", "4:s", "-c:s", "srt",
+                             "-metadata:s:a:0", "language=swe", "-metadata:s:a:1", "language=eng", "-disposition:a:0", "0", "-disposition:a:1", "default", "-metadata:s:s:0", "language=swe", "-metadata:s:s:1", "language=eng"]
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=%s:r=24:d=%d,hue=h=%d" % (size, seconds, hue * 360), *tone(500 + hue * 600), *more,
            "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", "-shortest", path)
+    for lang in ("swe", "eng") if tracks else (): os.remove(path + "." + lang + ".srt")
 
 
 def song(path, tone, title, artist, album, number):
@@ -70,13 +80,17 @@ def song(path, tone, title, artist, album, number):
            "-metadata", "track=%d" % number, "-c:a", "flac", path)
 
 
+MEDIA_KIND = "3"                                         # raise it when the films change: what was made before is made again
+
+
 def media():
-    if os.path.exists(os.path.join(MEDIA, "done")): return
+    done = os.path.join(MEDIA, "done")
+    if os.path.exists(done) and open(done).read() == MEDIA_KIND: return
     shutil.rmtree(MEDIA, ignore_errors=True)
     jobs = []
     for i, m in enumerate(MOVIES):                       # the first one is longer: the tests skip in it
         d = os.path.join(MEDIA, "movies", m); picture(d + "/poster.jpg", m[:-7][:18], i / 8, (600, 900)); picture(d + "/backdrop.jpg", "", i / 8, (1280, 720))
-        jobs.append((film, d + "/" + m + ".mkv", 60 if i else 150, i / 8, "1920x800" if i == 2 else "1280x720"))
+        jobs.append((film, d + "/" + m + ".mkv", 60 if i else 150, i / 8, "1920x800" if i == 2 else "1280x720", m.startswith("\u00d6rnens")))
     for i, (name, count) in enumerate(SERIES):
         d = os.path.join(MEDIA, "tv", name); picture(d + "/poster.jpg", name, .1 + i * .4, (600, 900))
         jobs += [(film, "%s/Season 01/%s S01E%02d.mkv" % (d, name, e), 40, .1 + i * .4 + e * .03) for e in range(1, count + 1)]
@@ -84,7 +98,7 @@ def media():
         d = os.path.join(MEDIA, "music", artist, album); picture(d + "/cover.jpg", album, .55 + i * .3, (600, 600))
         jobs += [(song, "%s/%02d.flac" % (d, t), 200 + 60 * t + i * 30, "Track %s %d" % (letter, t), artist, album, t) for t in range(1, 4)]
     with ThreadPoolExecutor(4) as pool: list(pool.map(lambda j: j[0](*j[1:]), jobs))
-    open(os.path.join(MEDIA, "done"), "w").close()
+    open(done, "w").write(MEDIA_KIND)
 
 
 def start(exe, home):
@@ -118,6 +132,7 @@ def fill(base, server):
     ask("GET", "/Startup/User"); ask("POST", "/Startup/User", {"Name": USER, "Password": PASSWORD})
     ask("POST", "/Startup/RemoteAccess", {"EnableRemoteAccess": False}); ask("POST", "/Startup/Complete")
     token = ask("POST", "/Users/AuthenticateByName", {"Username": USER, "Pw": PASSWORD})["AccessToken"]
+    ask("POST", "/Users/New", {"Name": USER2, "Password": PASSWORD2})
     c = ask("GET", "/System/Configuration"); c["MinResumeDurationSeconds"] = 30; ask("POST", "/System/Configuration", c)      # it does not remember places in short films otherwise
     kinds = [{"Type": t, "MetadataFetchers": [], "ImageFetchers": []} for t in ("Movie", "Series", "Season", "Episode", "MusicAlbum", "MusicArtist", "Audio")]
     for name, kind, folder in (("Movies", "movies", "movies"), ("TV%20Shows", "tvshows", "tv"), ("Music", "music", "music")):
@@ -131,6 +146,12 @@ def fill(base, server):
     for i in ask("GET", "/Items?recursive=true&includeItemTypes=Movie,Episode")["Items"]:
         if not i["Name"].startswith("Sista"): d = ask("GET", "/Items/" + i["Id"]); d["Overview"] = ABOUT; ask("POST", "/Items/" + i["Id"], d)      # one has none
         if i["Name"].startswith(("Midnight", "Rymdvarg")): ask("POST", "/UserItems/%s/UserData" % i["Id"], {"PlaybackPositionTicks": 20 * 10 ** 7})      # half seen: Continue Watching has a row. Not those that emulate.py plays
+        if i["Name"].startswith("Sista"): ask("POST", "/UserFavoriteItems/" + i["Id"])      # starred: Favorites has a row
+    songs = {i["Name"]: i["Id"] for i in ask("GET", "/Items?recursive=true&includeItemTypes=Audio")["Items"]}
+    me = ask("GET", "/Users/Me")["Id"]
+    ask("POST", "/Playlists", {"Name": "Road Trip", "Ids": [songs[n] for n in ("Track Ö 3", "Track Å 1", "Track Ö 2")], "UserId": me, "MediaType": "Audio"})      # not in album order
+    for i in ask("GET", "/Items?recursive=true&includeItemTypes=MusicAlbum")["Items"]:
+        if i["Name"] == "Sine of the Times": ask("POST", "/UserFavoriteItems/" + i["Id"])
 
 
 if __name__ == "__main__":
