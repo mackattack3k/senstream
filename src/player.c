@@ -76,6 +76,12 @@ static int fetch_film(http *h)                         /* gives pipe_end */
   if (!jelly_server(&s)) return 2;
   if (!jelly_stream(h, &cur, cur_from, session, where, sizeof where)) { str_copy(trouble, sizeof trouble, http_error(h)); return 2; }
   int status = http_ask(h, &s, "GET", where, jelly_auth(auth, sizeof auth), 0), r;
+  if (status == 500 && cur.pick_subs >= 0 && str_find(where, "subtitleStreamIndex=") >= 0) {      /* its ffmpeg may not draw subtitles (no libass): without them, then */
+    LOG("[player] the server cannot give it with subtitles drawn in; without them");
+    http_close(h);
+    cur.pick_subs = -1;
+    return fetch_film(h);
+  }
   if (status != 200) {
     if (status < 0) str_copy(trouble, sizeof trouble, http_error(h)); else fmt(trouble, sizeof trouble, "The server returned an error (%d).", status);
     LOG("[player] the stream does not come: %d", status);

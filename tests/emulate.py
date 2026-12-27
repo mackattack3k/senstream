@@ -799,6 +799,11 @@ def story_server():
     seen = api("GET", "/Items/" + film["Id"], token=token)["UserData"]["PlaybackPositionTicks"] / 1e7; check("the server knows how far it was seen: %.0f s" % seen, 35 < seen < 58, seen)
     check("the film's page offers to go on", until(lambda: re.search(r"Resumefrom0:(3[5-9]|[45]\d)", screen()), 9000), screen())
     lost = " 0 left out" in the_log().rpartition("[player] at")[2]; check("no picture was left out", lost, the_log().rpartition("[player] at")[2])
+    if CPU == "A15":                                     # one of the two: a film with subtitles, drawn in, or without them where the server's ffmpeg cannot
+        tap(40, 100); advance(1500); tap_on("Örnen"); check("a film with subtitles to pick", until(lambda: sees("Subtitles"), 9000), screen()); advance(400)
+        tap_on("Subtitles"); advance(300); tap_on("Play"); n = len(Gl.shown); check("it plays with subtitles asked for", until(lambda: len(Gl.shown) > n + 50, 30000), the_log()[-1500:])
+        drawn = " subtitles " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+        check("drawn in by the server, or without them when it cannot", ("without them" in the_log()) != drawn, the_log()[-1500:]); tap(40, 100); advance(2500)
     advance(30000); check("with nothing to fetch the registration is given back", [c for c in Net.calls if c[0] == "control"][-1] == ("control", 1), Net.calls[-3:])
     kept = open(os.path.join(DATA, "settings.txt")).read(); mine = kept.split("token=")[1].split()[0]; check("the login is kept for the next start", len(mine) > 20)
     said = the_log(); check("the log tells the requests, the presses, the film, the speed and the health", all(w in said for w in ("[http] POST /Users/AuthenticateWithQuickConnect: 200", "[http] GET /Videos/#/stream.ts: 200", "[ui] pressed: connect", "[player] play: film, from 0 ms", "kB/s came", "[health] memory 40%", "[settings] server: http, port %d" % port)), said[-3000:])
