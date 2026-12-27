@@ -26,6 +26,7 @@ static int clip_mode, clip_number;
 static item cur;
 static volatile u32 cur_from, origin;                  /* the film's time at which the stream begins, and the stream's own time there */
 static char session[36];
+static int who;                                        /* the login it began under: jelly_who */
 static volatile int started;
 
 /* ---- the time ---- */
@@ -67,15 +68,25 @@ static void pour(const u8 *p, u32 k)
     p += m; k -= m;
   }
 }
+static const char NO_SUBS[] = "The server could not add the subtitles, so they are off.";
+static volatile u32 no_subs_at;                        /* when it was said: it goes after a while, it is over the film */
 static int fetch_film(http *h)                         /* gives pipe_end */
 {
   static u8 piece[16384];
   static char where[1300];
   char auth[400];
   server s;
-  if (!jelly_server(&s)) return 2;
+  if (!jelly_login(&s, auth, sizeof auth)) return 2;
   if (!jelly_stream(h, &cur, cur_from, session, where, sizeof where)) { str_copy(trouble, sizeof trouble, http_error(h)); return 2; }
-  int status = http_ask(h, &s, "GET", where, jelly_auth(auth, sizeof auth), 0), r;
+  int status = http_ask(h, &s, "GET", where, auth, 0), r;
+  if (status == 500 && cur.pick_subs >= 0 && str_find(where, "subtitleStreamIndex=") >= 0) {      /* its ffmpeg may not draw subtitles (no libass): without them, then */
+    LOG("[player] the server cannot give it with subtitles drawn in; without them");
+    http_close(h);
+    cur.pick_subs = -1;
+    os_lock(LOCK_PLAY); if (str_eq(list[list_at].id, cur.id)) list[list_at].pick_subs = -1; os_unlock(LOCK_PLAY);      /* a seek or a new try does not ask again */
+    no_subs_at = GetTickCount(); text = NO_SUBS;
+    return fetch_film(h);
+  }
   if (status != 200) {
     if (status < 0) str_copy(trouble, sizeof trouble, http_error(h)); else fmt(trouble, sizeof trouble, "The server returned an error (%d).", status);
     LOG("[player] the stream does not come: %d", status);
@@ -114,7 +125,7 @@ static void tell_server(int what)
   static u32 told;
   if (!cur.id[0] || (what == REPORT_PROGRESS && GetTickCount() - told < 10000)) return;
   told = GetTickCount();
-  jelly_report(what, &cur, session, film_ms(), player_state == PLAYER_PAUSED);
+  jelly_report(what, &cur, session, film_ms(), player_state == PLAYER_PAUSED, who);
 }
 /* called whenever the reader waits or has read something: is there enough to begin, or to go on? stuck 1: there is no room for more
  * pictures, so sound that has not come by now is not coming; 2: none for more sound */
@@ -127,7 +138,7 @@ static void ready_yet(int stuck)
   if (!(pictures && sound) && !whole && !(stuck && t >= 8000)) return;
   LOG("[player] begins after %u ms: %d pictures and %u ms of sound are ready, %u kB behind them", t, video_ready(), sound_waiting(), (pipe_in - pipe_out) >> 10);
   if (!have_audio) to_silence("there is no sound in it"); else if (!silent) sound_play(1);
-  text = "";
+  if (text != NO_SUBS) text = "";                      /* that one stays its while */
   base_tick = GetTickCount();
   player_state = PLAYER_PLAYING;
   if (!started) { started = 1; tell_server(REPORT_START); }
@@ -211,6 +222,7 @@ static int play(void)
   if (!pipe && !(pipe = ihu_alloc(PIPE))) { text = "Not enough memory to play this."; return WENT_NOTHING; }
   os_random(r, sizeof r);
   for (int i = 0; i < 16; i++) fmt(session + 2 * i, 3, "%02x", (u32)r[i]);
+  who = jelly_who();
   pipe_in = pipe_out = 0; pipe_end = 0; quit = 0;
   tell_at = GetTickCount(); tell_got = 0;
   __atomic_store_n(&fetching, 1, __ATOMIC_RELEASE);
@@ -243,7 +255,7 @@ static int play(void)
   if (halt) went = WENT_STOPPED;
   tell();
   u32 at = film_ms();
-  if (started) { if (went == WENT_ENDED && cur.length) at = cur.length; jelly_report(REPORT_STOP, &cur, session, at, 0); }
+  if (started) { if (went == WENT_ENDED && cur.length) at = cur.length; jelly_report(REPORT_STOP, &cur, session, at, 0, who); }
   quit = 1;
   sound_play(0);
   video_stop();
@@ -293,8 +305,9 @@ static DWORD reader(void *unused)
     path[0] = 0;
     if (clip_mode && !find_clip(clip_number)) { text = "No test clip found. Put .ts files in a folder called Senstream on a USB stick, then press play."; player_state = PLAYER_IDLE; continue; }
     u32 from = cur_from;
-    static const char *const TYPES[] = { "film", "series", "season", "episode", "album", "artist", "song", "folder", "other" };
+    static const char *const TYPES[T_OTHER + 1] = { "film", "series", "season", "episode", "album", "artist", "song", "folder", "playlist", "other" };
     LOG("[player] play: %s, from %u ms of %u, number %d of %d, try %d", clip_mode ? "test clip" : TYPES[cur.type], cur_from, cur.length, clip_mode ? 1 : list_at + 1, clip_mode ? 1 : list_count, tries + 1);
+    if (car_moving && (clip_mode || cur.playable != 2)) LOG("[player] a film starts while driving: video while driving is turned on");      /* also the next episode by itself */
     int went = play();
     if (begin) { again = 1; tries = 0; continue; }     /* something else is wanted already */
     if (went == WENT_ENDED && clip_mode) clip_number++;
@@ -319,9 +332,10 @@ static DWORD reader(void *unused)
 /* ---- the window's thread ---- */
 static const char PARKED[] = "Video is only available while parked.", HELD[] = "The app closed unexpectedly the last time a video started. Press play to try again.";
 static int film(void) { return clip_mode || list[list_at].playable != 2; }
+static int held_back(void) { return film() && car_moving && !g_set.drive_video; }      /* only while parked, unless the setting says otherwise */
 static void go(void)                                   /* with LOCK_PLAY */
 {
-  if (film() && car_moving) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
+  if (held_back()) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
   if (film() && video_state == VIDEO_HELD) { text = HELD; if (player_state != PLAYER_IDLE) halt = 1; return; }
   text = "";
   begin = 1; halt = 1;                                 /* ends what is playing; the reader takes halt back when it begins */
@@ -347,7 +361,7 @@ void player_toggle(void)
     player_state = PLAYER_PAUSED;
     sound_play(0);
     LOG("[player] paused");
-  } else if (car_moving && film()) text = PARKED;
+  } else if (held_back()) text = PARKED;
   else if (player_state == PLAYER_PAUSED) {
     LOG("[player] goes on");
     text = "";
@@ -375,9 +389,10 @@ void player_hidden(void) { if (film()) player_stop(); }      /* music goes on; t
 void player_beat(void)
 {
   static const char *said = "";
+  if (text == NO_SUBS && GetTickCount() - no_subs_at > 8000) text = "";
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
-  if (car_moving && film() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
+  if (held_back() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
   if (player_state != PLAYER_PLAYING) { dry = 0; return; }
   if (sound_state == SOUND_REFUSED && !silent) {
     if (film()) { to_silence("no sound: the ticks are the clock now"); sound_play(0); text = "No sound. The car is not allowing audio right now."; }

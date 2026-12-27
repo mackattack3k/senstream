@@ -98,7 +98,7 @@ static void loader(void *unused)
     os_unlock(LOCK_ART);
     if (k < 0) { if (++idle == 250) http_close(h); os_sleep(40); continue; }
     idle = 0;
-    u8 *t = jelly_server(&s) ? http_all(h, &s, "GET", path, jelly_auth(auth, sizeof auth), 0, 1u << 20, &n, 0) : 0, *rgb = t ? stbi_load_from_memory(t, (int)n, &w, &hh, &c, 3) : 0;
+    u8 *t = jelly_login(&s, auth, sizeof auth) ? http_all(h, &s, "GET", path, auth, 0, 1u << 20, &n, 0) : 0, *rgb = t ? stbi_load_from_memory(t, (int)n, &w, &hh, &c, 3) : 0;
     if (!rgb) os_log("[art] a poster cannot be shown: %u bytes came%s", n, t ? ", not a picture that can be read" : "");
     os_free(t);
     if (rgb && (w > 1024 || hh > 1024)) { os_free(rgb); rgb = 0; }
