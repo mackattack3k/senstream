@@ -846,7 +846,9 @@ def story_tls():
     tap_on("Change Server"); advance(300); tap_on("Validate"); use[0] = "good"; advance(9000); log_in()
     check("port 443 as the unit knows it", ("register", "https://jelly.test:443/") in Net.calls and (6, 443) in Net.permits and "certificate checked" in the_log(), Net.calls[:5])
     print("       the handshake took", re.findall(r"after (\d+) ms, certificate", the_log())[:3], "ms of made-up time")
-    for _ in range(3): emit("finger(int,int,int)", 0, 400, 800); [(advance(16), emit("finger(int,int,int)", 2, 400, 800 - 50 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 400); advance(1200)
+    for _ in range(8):                                   # down until the album is in sight: home grows with what the server has
+        if sees("Första"): break
+        emit("finger(int,int,int)", 0, 400, 700); [(advance(16), emit("finger(int,int,int)", 2, 400, 700 - 25 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 500); advance(1200)
     tap_on("Första"); check("an album", until(lambda: sees("Track Ö 2"), 9000), screen()); advance(400); tap_on("Track Ö 2"); w = len(Car.writes)
     check("a song plays, without the video decoder", until(lambda: len(Car.writes) > w + 100, 20000) and not Decoder.log, the_log()[-900:])
     place(2); w = len(Car.writes); advance(3000); check("the app is left: it goes on", len(Car.writes) > w + 280, len(Car.writes) - w)
