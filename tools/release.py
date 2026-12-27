@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "ihu"))
@@ -40,23 +41,43 @@ def next_name(before, titles):
 def notes(titles):
     out = []
     for head, types in HEADS:
-        mine = [t for t in titles if kind(t) and (kind(t)[0] in types or (kind(t)[1] and head == "Features"))]
+        mine = [t for t in titles if kind(t) and (kind(t)[1] and head == "Features" or kind(t)[0] in types and not kind(t)[1])]      # a break is a feature
         if mine: out += ["### " + head, ""] + ["- " + re.sub(r"^\w+(\([^)]*\))?!?: ", "", t) for t in mine] + [""]
     return "\n".join(out)
+
+
+def version_at(commit):
+    """VersionName in app.conf at a commit, or None where there is none"""
+    r = subprocess.run(["git", "show", commit + ":app.conf"], cwd=HERE, capture_output=True, text=True)
+    if r.returncode: return None
+    with tempfile.NamedTemporaryFile("w", suffix=".conf") as f: f.write(r.stdout); f.flush(); return manifest.read_conf(f.name).get("VersionName")
+
+
+def last_release():
+    """the newest commit on main whose VersionName differs from the one before it; an edit of the line alone is none"""
+    for c in git("log", "--first-parent", "--format=%H", "--", "app.conf").split():
+        if version_at(c) != version_at(c + "^"): return c
+    return git("rev-list", "--max-parents=0", "HEAD").split()[0]
+
+
+def write(text, name, number):
+    """app.conf with this version; the keys may stand indented, as read_conf allows"""
+    text, a = re.subn(r"(?m)^(\s*VersionName\s*=\s*)\S+", lambda m: m[1] + name, text)
+    text, b = re.subn(r"(?m)^(\s*Version\s*=\s*)\S+", lambda m: m[1] + str(number), text)
+    if (a, b) != (1, 1): sys.exit("app.conf needs one Version and one VersionName line")
+    return text
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 2: sys.exit(__doc__)
     path = os.path.join(HERE, "app.conf")
     conf = manifest.read_conf(path)
-    since = git("log", "-1", "--format=%H", "-G", r"^VersionName", "--", "app.conf")      # the last release, or where the version began
+    since = last_release()
     titles = [t for t in git("log", "--first-parent", "--format=%s", since + "..HEAD").splitlines() if t]
     name = next_name(conf["VersionName"], titles)
     if not name: sys.exit(0)
     number = int(conf["Version"]) + 1
-    text = open(path, encoding="utf-8").read()
-    text = re.sub(r"(?m)^(VersionName\s*=\s*)\S+", lambda m: m[1] + name, text)
-    text = re.sub(r"(?m)^(Version\s*=\s*)\S+", lambda m: m[1] + str(number), text)
+    text = write(open(path, encoding="utf-8").read(), name, number)
     open(path, "w", encoding="utf-8").write(text)
     if len(sys.argv) == 2: open(sys.argv[1], "w", encoding="utf-8").write(notes(titles))
     print("name=%s\nnumber=%d" % (name, number))

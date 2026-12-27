@@ -84,10 +84,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.test.outputs.tag }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.sha }} # what the test job checked out and built: the pull request merged into main as it is now
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          n=$(( $(gh release list --limit 200 --json tagName --jq "[.[] | select(.tagName | startswith(\"$TAG-rc.\"))] | length") + 1 ))
+        run: | # the next number above all candidates of this version, read from every tag
+          last=$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name' | sed -n "s/^${TAG//./\\.}-rc\.\([0-9]*\)$/\1/p" | sort -n | tail -1)
+          n=$(( ${last:-0} + 1 ))
           gh release create "$TAG-rc.$n" car/* --target "$SHA" --prerelease --title "Senstream ${TAG#v}, candidate $n" \
             --notes "A release candidate from #$PR, built and tested at $SHA. To try in a car before the release; merging #$PR makes the release."
   release:

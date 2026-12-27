@@ -33,6 +33,26 @@ for before, titles, want in (
 n = release.notes(["feat: search (#9)", "fix(ui): the keyboard (#27)", "docs: words", "feat!: a break (#30)", "perf: faster (#31)"])
 check("notes list features, then fixes, without their types", n.split("\n") == [
     "### Features", "", "- search (#9)", "- a break (#30)", "", "### Fixes", "", "- the keyboard (#27)", "- faster (#31)", ""], n)
+check("a breaking fix is listed once, as a feature", release.notes(["fix!: a (#1)"]).split("\n") == ["### Features", "", "- a (#1)", ""], release.notes(["fix!: a (#1)"]))
+check("an indented version is written too", release.write("  Version = 2 ; n\n  VersionName = 0.2.0 ; s\n", "0.3.0", 3) == "  Version = 3 ; n\n  VersionName = 0.3.0 ; s\n")
+try: release.write("Version = 2\n", "0.3.0", 3); check("app.conf without VersionName is refused", False)
+except SystemExit: check("app.conf without VersionName is refused", True)
 check("no notes without a feature or fix", release.notes(["docs: a", "chore: b"]) == "")
+
+import subprocess, tempfile                                # a history where a commit edits the version line but not the version
+with tempfile.TemporaryDirectory() as d:
+    def g(*a): subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+    def commit(title, conf=None):
+        if conf: open(d + "/app.conf", "w").write(conf)
+        g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", title)
+    g("init", "-q"); commit("start", "Version = 2\nVersionName = 0.2.0 ; shown\n"); commit("feat: search (#9)")
+    commit("docs: words (#10)", "Version = 2\nVersionName = 0.2.0 ; the version shown to people\n"); commit("fix: a (#11)")
+    here, release.HERE = release.HERE, d
+    titles = release.git("log", "--first-parent", "--format=%s", release.last_release() + "..HEAD").splitlines()
+    check("an edit of the version line alone is no release: the feature before it still counts", release.next_name("0.2.0", titles) == "0.3.0", titles)
+    commit("chore: release 0.3.0", "Version = 3\nVersionName = 0.3.0\n"); commit("fix: b (#12)")
+    titles = release.git("log", "--first-parent", "--format=%s", release.last_release() + "..HEAD").splitlines()
+    check("after a release only what came since counts", titles == ["fix: b (#12)"], titles)
+    release.HERE = here
 
 sys.exit(1 if fails else 0)
