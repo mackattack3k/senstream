@@ -810,6 +810,13 @@ def story_server():
     kept = open(os.path.join(DATA, "settings.txt")).read(); mine = kept.split("token=")[1].split()[0]; check("the login is kept for the next start", len(mine) > 20)
     said = the_log(); check("the log tells the requests, the presses, the film, the speed and the health", all(w in said for w in ("[http] POST /Users/AuthenticateWithQuickConnect: 200", "[http] GET /Videos/#/stream.ts: 200", "[ui] pressed: connect", "[player] play: film, from 0 ms", "kB/s came", "[health] memory 40%", "[settings] server: http, port %d" % port)), said[-3000:])
     check("and is not in the log, nor the server or the user", not [w for w in (mine, "127.0.0.1", os.environ["JELLY_USER"], film["Name"], film["Id"]) if w in the_log()])
+    tell_car(Car.hu, 2, 3, 1); advance(300); o = Decoder.log.count(("opened",)); tap_on("Resumefrom"); advance(1500)
+    check("driving, a film does not start", Decoder.log.count(("opened",)) == o and sees("parked"), screen()); tap(40, 100); advance(500)
+    tap(710, 94); check("the settings have video while driving", until(lambda: sees("Allowvideo"), 5000), screen()); tap_on("Allowvideo"); advance(300); tap(40, 100); advance(500)
+    n = len(Gl.shown); tap_on("Resumefrom"); check("with it on, it does", until(lambda: len(Gl.shown) > n + 40, 30000), the_log()[-900:])
+    check("and the log says so: the setting", "[settings] video while driving is turned on" in the_log(), the_log()[-900:])
+    check("and the film that starts", "[player] a film starts while driving" in the_log(), the_log()[-900:])
+    tap(40, 100); advance(2500); tell_car(Car.hu, 2, 0, 0)
 
 
 def tls_front(names):
