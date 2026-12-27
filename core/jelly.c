@@ -261,7 +261,7 @@ static int fill_search(http *h, page *p)               /* one question, then a r
 {
   static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
     { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
-  char path[420], words[310];
+  char path[520], words[310];                          /* 99 bytes typed are at most 297 written as %XX, and the rest of the path is under 200 */
   url_text(words, sizeof words, p->about.name);
   fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
   u8 *t = ask(h, "GET", path, 0, 0);
@@ -273,7 +273,7 @@ static int fill_search(http *h, page *p)               /* one question, then a r
     for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); count += one.type == KINDS[k].type; }
     if (!count) continue;
     row *r = new_row(p, KINDS[k].title, KINDS[k].shape);
-    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) break;
+    if (!(r->items = os_alloc((size_t)count * sizeof *r->items))) { os_free(t); return 0; }      /* the error and Retry, not "nothing found" */
     r->cap = count;
     for (it.p = 0; json_next(list, &it); ) { read_item(&one, it); if (one.type == KINDS[k].type) r->items[r->count++] = one; }
     r->total = r->count;
