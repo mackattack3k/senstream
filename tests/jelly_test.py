@@ -50,16 +50,19 @@ class Server(C.Structure): _fields_ = [("tls", C.c_int), ("port", C.c_int), ("ch
 
 class Item(C.Structure):
     _fields_ = [("id", C.c_char * 36), ("art", C.c_char * 36), ("tag", C.c_char * 36), ("wide", C.c_char * 36), ("series", C.c_char * 36), ("name", C.c_char * 100), ("sub", C.c_char * 72)] + \
-               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint)]
+               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int)]
 
 
 class Row(C.Structure):
     _fields_ = [("title", C.c_char * 64), ("parent", C.c_char * 36), ("shape", C.c_int), ("count", C.c_int), ("total", C.c_int), ("cap", C.c_int), ("items", C.POINTER(Item)), ("x", C.c_float), ("v", C.c_float)]
 
 
+class Track(C.Structure): _fields_ = [("index", C.c_int), ("name", C.c_char * 48)]
+
+
 class Page(C.Structure):
     _fields_ = [(k, C.c_int) for k in "kind fill busy loaded dropped".split()] + [("about", Item), ("text", C.c_char * 900), ("error", C.c_char * 200), ("rows", C.c_int), ("r", Row * 16),
-                ("y", C.c_float), ("v", C.c_float), ("more", C.c_int)]
+                ("y", C.c_float), ("v", C.c_float), ("more", C.c_int), ("sounds", Track * 8), ("subs", Track * 8)] + [(k, C.c_int) for k in "sound_count sub_count sound_at sub_at".split()]
 
 
 class JV(C.Structure): _fields_ = [("p", C.c_void_p), ("end", C.c_void_p)]
@@ -196,9 +199,9 @@ if "JELLY" in os.environ:
     print("---- streams")
     h = lib.http_new(None); nxt = Item(); eps = sp.r[0]
     check("the next episode", lib.jelly_next(h, C.byref(eps.items[0]), C.byref(nxt)) == 1 and nxt.id == eps.items[1].id); check("none after the last", lib.jelly_next(h, C.byref(eps.items[eps.count - 1]), C.byref(nxt)) == 0)
-    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_auth.argtypes = [C.c_char_p, C.c_int]
+    auth, path = C.create_string_buffer(400), C.create_string_buffer(1200); lib.jelly_login.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
     def stream(item, frm, name, most=1 << 30):
-        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); lib.jelly_auth(auth, 400); x = Server(); lib.jelly_server(C.byref(x)); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
+        assert lib.jelly_stream(h, C.byref(item), frm, name.encode(), path, 1200), lib.http_error(h); x = Server(); lib.jelly_login(C.byref(x), auth, 400); st = lib.http_ask(h, C.byref(x), b"GET", path.value, auth.value, None); b, d = C.create_string_buffer(65536), b""
         while len(d) < most:
             r = lib.http_read(h, b, 65536, 10000)
             if r <= 0: break
@@ -208,11 +211,31 @@ if "JELLY" in os.environ:
     st, d = stream(film, 0, "t1"); i = json.loads(dur(d, "v:0")); check("the film comes whole: H.264, 736 wide", st == 200 and i["streams"][0]["codec_name"] == "h264" and i["streams"][0]["width"] == 736 and 55 < float(i["format"]["duration"]) < 70, i); shutil.copy(TMP + "/s.bin", OUT + "/jellyfin-film.ts")
     st, d = stream(film, 40000, "t2"); i = json.loads(dur(d, "v:0")); check("from 40 s on only the rest comes", 15 < float(i["format"]["duration"]) < 25, i["format"])
     st, d = stream(al.r[0].items[0], 0, "t3"); i = json.loads(dur(d, "a:0")); check("a song: MP3 at 48 kHz", i["streams"][0]["codec_name"] == "mp3" and i["streams"][0]["sample_rate"] == "48000", i)
+    eagle = next(g.r[0].items[i] for i in range(8) if g.r[0].items[i].name.decode().startswith("Örnens")); ep = page(4, eagle)
+    print("      ", [ep.sounds[i].name.decode() for i in range(ep.sound_count)], [ep.subs[i].name.decode() for i in range(ep.sub_count)])
+    check("a film with two languages: two sounds and two subtitles, the file's default sound and no subtitles picked", (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at) == (2, 2, 1, -1), (ep.sound_count, ep.sub_count, ep.sound_at, ep.sub_at))
+    S.sound_lang, S.sub_lang = 1, 2; ep2 = page(4, eagle)       # Swedish sound, English subtitles
+    check("the settings' languages are picked at first", (ep2.sound_at, ep2.sub_at) == (0, 1), (ep2.sound_at, ep2.sub_at))
+    lib.jelly_stream(h, C.byref(eagle), 0, b"t4", path, 1200); asked = path.value.decode()
+    check("and asked for, with nothing picked", "audioStreamIndex=%d&" % ep.sounds[0].index in asked + "&" and "subtitleStreamIndex=%d&" % ep.subs[1].index in asked, asked)
+    pick = Item.from_buffer_copy(eagle); pick.pick_sound, pick.pick_subs = ep.sounds[0].index + 1, -1
+    lib.jelly_stream(h, C.byref(pick), 0, b"t5", path, 1200); asked = path.value.decode()
+    check("a pick wins over the settings, and subtitles can be off", "audioStreamIndex=%d&" % ep.sounds[0].index in asked + "&" and "subtitleStreamIndex" not in asked, asked)
+    S.sound_lang = S.sub_lang = 0; pick.pick_sound, pick.pick_subs = ep.sounds[1].index + 1, ep.subs[1].index + 1
+    if " subtitles " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout:      # Homebrew's has no libass; Jellyfin's own ffmpeg has
+        st, d = stream(pick, 0, "t6", 400000); i = json.loads(dur(d, "v:0")); check("the server plays it so, with the subtitles drawn into the picture", st == 200 and i["streams"][0]["codec_name"] == "h264", (st, i))
+    else: print("      not tried: this ffmpeg cannot draw subtitles into the picture")
     print("---- resuming")
-    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int]
+    lib.jelly_report.argtypes = [C.c_int, C.POINTER(Item), C.c_char_p, C.c_uint, C.c_int, C.c_int]
     long_ = max((g.r[0].items[i] for i in range(8)), key=lambda x: x.length)
-    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0)
+    for w, at in ((0, 0), (1, 30000), (2, 75000)): lib.jelly_report(w, C.byref(long_), b"t9", at, 0, lib.jelly_who())
     time.sleep(1.5); again = page(0); check("a film stopped halfway is under Continue Watching, at its place", again.r[0].title == b"Continue Watching" and any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)), [again.r[i].title for i in range(again.rows)])
+    lib.jelly_report(2, C.byref(long_), b"t10", 20000, 0, lib.jelly_who() - 1); time.sleep(1.5); again = page(0)
+    check("a report made under the login before is not sent", any(again.r[0].items[i].id == long_.id and abs(again.r[0].items[i].at - 75000) < 1500 for i in range(again.r[0].count)))
+    print("---- played")
+    tunnel = Item.from_buffer_copy(next(g.r[0].items[i] for i in range(8) if g.r[0].items[i].name.startswith(b"The Long Tunnel"))); was = page(4, tunnel).about.played
+    tunnel.played = 1; lib.jelly_played(C.byref(tunnel)); time.sleep(1); check("marked played, the server says so too", page(4, tunnel).about.played == 1 and not was)
+    tunnel.played = 0; lib.jelly_played(C.byref(tunnel)); time.sleep(1); check("and not played again", page(4, tunnel).about.played == 0)
     print("---- logging out")
     lib.jelly_logout(); check("the login is gone from the disk too", until(lambda: state() == 0) and tok.decode() not in open(TMP + "/settings.txt").read())
     try: api("GET", "/Users/Me", token=tok.decode()); gone = False

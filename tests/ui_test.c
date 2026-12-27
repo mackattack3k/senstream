@@ -27,7 +27,7 @@ static void *find(const char *n)
 
 static u32 t0;
 static ui_player fake;
-static int started, frames, staying;                   /* staying: the monkey may not log out */
+static int started, frames, staying;                   /* staying: the monkey may not log out, nor mark films played: other tests use them */
 static void frame(void) { u32 r = os_ticks(); if ((int)(r - t0) > 0) t0 = r; ui_playing(&fake); if (ui_moving()) { draw_all(0, 0, 0, 0, 0, t0); frames++; } }
 static void run_ms(int ms) { for (int i = 0; i < ms; i += 16) { t0 += 16; frame(); } }
 static void begin(void) { memset(&fake, 0, sizeof fake); fake.now = ui_queue[ui_at]; fake.show = SHOW_PAUSE; fake.at = ui_from; fake.length = fake.now.length; fake.sound_only = fake.now.playable == 2; fake.next = ui_at + 1 < ui_count; started++; }
@@ -43,7 +43,7 @@ static int does(int what)
   return what;
 }
 static spot *find_spot(int id, int a, int b) { for (int i = 0; i < spot_count; i++) if (spots[i].id == id && (a < 0 || spots[i].a == a) && (b < 0 || spots[i].b == b)) return &spots[i]; return 0; }
-static int tap_at(float x, float y) { int r = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60); if (staying && pressed.id == H_LOGOUT) pressed.id = H_NONE; r = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40); return r; }
+static int tap_at(float x, float y) { int r = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60); if (staying && (pressed.id == H_LOGOUT || pressed.id == H_PLAYED)) pressed.id = H_NONE; r = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40); return r; }
 static int tap(int id, int a, int b)
 {
   spot *s = find_spot(id, a, b);
@@ -56,6 +56,7 @@ static int is_in(void) { return login_state == LOGIN_IN; }
 static int refused(void) { return login_state == LOGIN_FAILED; }
 static int has_code(void) { return login_state == LOGIN_CODE; }
 static int filled(void) { return depth && !stack[depth - 1]->busy && !home_next; }
+static int settled(void) { return !login_switching && (login_state == LOGIN_IN || login_state == LOGIN_NONE); }
 static page *top(void) { return stack[depth - 1]; }
 static void word(const char *s) { for (; *s; s++) { int upper = *s >= 'A' && *s <= 'Z', sign = !strchr("abcdefghijklmnopqrstuvwxyz1234567890.-/", *s | (upper ? 32 : 0)); if (upper) tap(H_KEY, K_SHIFT, -1); if (sign) tap(H_KEY, K_SIGNS, -1); if (*s == '-' || *s == '.' || *s == '/' || !sign || 1) tap(H_KEY, *s, -1); if (sign) tap(H_KEY, K_SIGNS, -1); } }
 
@@ -88,7 +89,15 @@ static void story(const char *server_, const char *name, const char *pass)
   swipe(400, 400, 400, 900); swipe(400, 400, 400, 900); run_ms(2500);
   for (int n = 0; n < 10; n++) { tap(H_ALL, films, 0); if (depth != 2) { check("See all opens, every time", 0); break; } until(filled, 20000); run_ms(250); tap(H_BACK, -1, -1); if (depth != 1) { check("back, every time", 0); break; } run_ms(250); if (n == 9) check("See all and back, ten times", 1); }
   swipe(400, 400, 400, 900); run_ms(16); int d0 = depth; run_ms(1500); tap(H_ALL, films, 0); check("also after a swipe against the end", depth == d0 + 1); until(filled, 20000); run_ms(250);
-  check("all films", top()->r[0].count == 8); tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
+  check("all films", top()->r[0].count == 8);
+  /* played: on a film the other tests do not use; the first one has a place to resume from */
+  int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
+  tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);
+  int was = top()->about.played; check("a film's page has Mark played", find_spot(H_PLAYED, -1, -1) != 0);
+  tap(H_PLAYED, -1, -1); check("a press marks it played", top()->about.played == !was && top()->about.at == 0 && stack[depth - 2]->r[0].items[other].played == !was && home_next); run_ms(800);
+  tap(H_PLAYED, -1, -1); check("and again not", top()->about.played == was); run_ms(800);
+  tap(H_BACK, -1, -1); run_ms(250);
+  tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
@@ -125,7 +134,66 @@ static void story(const char *server_, const char *name, const char *pass)
   check("the settings open every time, 40 times", opened == 40); printf("      %d of 40\n", opened);
   tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_SET, 1, -1); tap(H_MORE, 5, -1); tap(H_SET, 4, -1); check("settings change", g_set.quality == 2 && g_set.delay == 25 && !g_set.autoplay);
   u32 n; char *file = (char *)os_load("settings.txt", &n); check("and are kept", strstr(file, "quality=2") && strstr(file, "sound_delay=25") && strstr(file, "autoplay=0")); os_free(file);
-  for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500); tap(H_BACK, -1, -1);
+  for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500);
+  check("video while driving is off at first", !g_set.drive_video); tap(H_SET, 6, -1); check("and can be turned on", g_set.drive_video == 1);
+  file = (char *)os_load("settings.txt", &n); check("but is not kept, so a new start has it off", file && !strstr(file, "drive")); os_free(file);
+  tap(H_SET, 6, -1); check("and off again", !g_set.drive_video); tap(H_BACK, -1, -1);
+  /* search */
+  while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
+  tap(H_SEARCH, -1, -1); run_ms(100); check("search opens, ready to type", depth == 2 && top()->fill == FILL_SEARCH && !top()->rows && find_spot(H_KEY, 'k', -1));
+  word("kustvakten"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  int shows = -1, episodes = -1; for (int i = 0; i < top()->rows; i++) { if (str_eq(top()->r[i].title, "Shows")) shows = i; if (str_eq(top()->r[i].title, "Episodes")) episodes = i; }
+  check("it finds the series and its episodes, by kind", shows == 0 && episodes == 1 && top()->r[0].count == 1 && top()->r[1].count == 4 && top()->rows == 2);
+  check("and the keyboard goes away", !find_spot(H_KEY, -1, -1));
+  tap(H_CARD, shows, 0); until(filled, 20000); run_ms(250); check("a series found opens its page", depth == 3 && top()->fill == FILL_SERIES);
+  tap(H_SEARCH, -1, -1); run_ms(100); word("paper"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250); check("a search from there", depth == 4 && top()->rows > 0);
+  tap(H_BACK, -1, -1); run_ms(250); tap(H_BACK, -1, -1); run_ms(250);
+  check("back leads to what was found, with its own words", depth == 2 && top()->rows == 2 && str_eq(words, "kustvakten") && !find_spot(H_KEY, -1, -1));
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("f"); tap(H_KEY, 0xF6, -1); word("rsta"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  check("letters like \xC3\xB6 find too", str_eq(words, "f\xC3\xB6rsta") && top()->rows == 1 && str_eq(top()->r[0].title, "Albums") && top()->r[0].count == 1);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("zzzq"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  check("nothing found is said", top()->loaded && !top()->rows && !top()->error[0]);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); tap(H_FIND, -1, -1); check("an empty search asks nothing", top()->rows == 0 && !top()->busy);
+  tap(H_BACK, -1, -1); run_ms(250); check("back leads home", depth == 1);
+  /* two people */
+  char device[40]; str_copy(device, sizeof device, g_set.device);
+  tap(H_USERS, -1, -1); run_ms(100); check("the name at the top leads to the users", users_open && find_spot(H_ADD_USER, -1, -1) && !find_spot(H_USER, -1, -1));
+  tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
+  check("Add User leads to the setup, with a way back", login_state == LOGIN_NONE && g_other_count == 1 && !g_set.token[0] && find_spot(H_CONNECT, -1, -1) && find_spot(H_CANCEL_ADD, -1, -1));
+  tap(H_CANCEL_ADD, -1, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  check("Cancel leads back to the one before", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && !g_other_count && top()->fill == FILL_HOME && !top()->error[0]);
+  tap(H_USERS, -1, -1); run_ms(100); tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
+  tap(H_CONNECT, -1, -1); until(has_code, 20000); run_ms(50); tap(H_USE_PASSWORD, -1, -1); run_ms(50);
+  while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
+  word("passenger"); tap(H_FIELD, 2, -1); word("also-made-up"); tap(H_LOGIN, -1, -1); until(is_in, 20000); until(filled, 20000); run_ms(250);
+  check("another one signs in, with a device of their own", str_eq(g_set.name, "passenger") && g_other_count == 1 && str_eq(g_others[0].name, name) && !str_eq(g_set.device, device) && top()->rows > 0);
+  tap(H_USERS, -1, -1); run_ms(100); check("both are there", find_spot(H_USER, 0, -1) && find_spot(H_ADD_USER, -1, -1));
+  tap(H_USER, 0, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  check("the first one again, still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && top()->rows > 0 && !top()->error[0] && str_eq(g_others[0].name, "passenger"));
+  file = (char *)os_load("settings.txt", &n); check("both are kept", file && strstr(file, "\nother=") && strstr(file, "\tpassenger\t")); os_free(file);
+  tap(H_USERS, -1, -1); run_ms(100); tap(H_USER, 0, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  tap(H_SETTINGS, -1, -1); run_ms(100);
+  for (int i = 0; i < 8 && !find_spot(H_LOGOUT, -1, -1); i++) { swipe(400, 700, 400, 400); run_ms(1500); }      /* down to it, should the settings grow */
+  tap(H_LOGOUT, -1, -1); until(settled, 20000); until(filled, 20000); run_ms(250);
+  check("signing out leads to the one still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && !g_other_count && top()->rows > 0 && !top()->error[0]);
+  file = (char *)os_load("settings.txt", &n); check("and the other is gone from the settings", file && !strstr(file, "passenger")); os_free(file);
+  /* a film's tracks */
+  while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
+  for (int i = 0; i < 4; i++) swipe(400, 400, 400, 900); run_ms(2500);
+  int mv = -1; for (int i = 0; i < top()->rows; i++) if (str_eq(top()->r[i].title, "Movies")) mv = i;
+  tap(H_ALL, mv, 0); until(filled, 20000); run_ms(250);
+  int eagle = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "rnens Dal") >= 0) eagle = i;
+  tap(H_CARD, 0, eagle); until(filled, 20000); run_ms(250);
+  check("a film with two languages shows Audio and Subtitles", top()->fill == FILL_MOVIE && find_spot(H_TRACK, 0, -1) && find_spot(H_TRACK, 1, -1) && top()->sound_count == 2 && top()->sub_count == 2);
+  check("the file's default sound is picked at first, and no subtitles", top()->sound_at == 1 && top()->sub_at == -1);
+  tap(H_TRACK, 0, -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1); check("a press goes to the next one", top()->sound_at == 0 && top()->sub_at == 1);
+  tap(H_TRACK, 1, -1); check("subtitles go round through Off", top()->sub_at == -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1);
+  int s1 = started; tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1);
+  check("play takes them along", started == s1 + 1 && ui_queue[0].pick_sound == top()->sounds[0].index + 1 && ui_queue[0].pick_subs == top()->subs[1].index + 1);
+  tap(H_BACK, -1, -1); run_ms(300); until(filled, 20000); run_ms(300); check("and they stay picked after playing", top()->sound_at == 0 && top()->sub_at == 1);
+  tap(H_BACK, -1, -1); run_ms(250); tap(H_CARD, 0, eagle == 0 ? 1 : 0); until(filled, 20000); run_ms(250);
+  check("a film with one sound and no subtitles shows neither", top()->fill == FILL_MOVIE && !find_spot(H_TRACK, -1, -1));
+  while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); }
   /* the login ends on the server */
   str_copy(g_set.token, sizeof g_set.token, "0123456789abcdef0123456789abcdef"); if (depth > 1) tap(H_BACK, -1, -1); run_ms(100); int f = -1; for (int i = 0; i < top()->rows; i++) if (str_eq(top()->r[i].title, "Movies")) f = i;
   for (int i = 0; i < 4; i++) swipe(400, 400, 400, 900); run_ms(2500); tap(H_ALL, f, 0); until(refused, 20000); run_ms(200); check("a login that the server has ended leads back to the setup, in words", login_state == LOGIN_FAILED && !depth && find_spot(H_CONNECT, -1, -1) && str_find(login_text, "sign in again") >= 0);
@@ -138,7 +206,7 @@ static void monkey(unsigned seed)
   ui_place(10, 56, 748, 856, 0);
   while ((int)(end - os_ticks()) > 0) {
     int x = rand() % 768, y = rand() % 1024, k = rand() % 100;
-    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_USE_PASSWORD && s->id != H_OTHER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
+    if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_PLAYED && s->id != H_USE_PASSWORD && s->id != H_OTHER && s->id != H_ADD_USER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
     else if (k < 60) tap_at((float)x, (float)y);
     else if (k < 88) swipe((float)x, (float)y, (float)(rand() % 768), (float)(rand() % 1024));
     else if (k < 91) { ui_place(8, 499, 748, 397, 1); run_ms(50); }
