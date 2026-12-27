@@ -24,7 +24,7 @@ static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endors
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
-  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_NOTHING };
+  H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_TRACK, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -115,6 +115,13 @@ static void type(int key)
 
 /* ---- what a press does ---- */
 static int start_one(const item *i, u32 from) { ui_queue[0] = *i; ui_count = 1; ui_at = 0; ui_from = from; player_open = 1; touched = now; return UI_START; }
+static int start_picked(const page *p, u32 from)       /* a film's page: with the tracks picked on it */
+{
+  item i = p->about;
+  if (p->sound_count) i.pick_sound = p->sounds[p->sound_at].index + 1;
+  if (p->sub_count) i.pick_subs = p->sub_at < 0 ? -1 : p->subs[p->sub_at].index + 1;
+  return start_one(&i, from);
+}
 static int open_item(const item *i, const row *r, int index)
 {
   if (i->type == T_SONG && r && r->shape == SHAPE_LIST) {
@@ -143,7 +150,7 @@ static void set(int which, int by)
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
-  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop" };
+  [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop", [H_TRACK] = "a track" };
 static int act(const spot *s)
 {
   if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : "");
@@ -160,8 +167,12 @@ static int act(const spot *s)
   case H_CARD: if (p && !(p->busy && !p->loaded) && s->a < p->rows && s->b < p->r[s->a].count) return open_item(&p->r[s->a].items[s->b], &p->r[s->a], s->b); break;
   case H_ALL: if (p && s->a < p->rows) { item l; memset(&l, 0, sizeof l); l.type = T_FOLDER; str_copy(l.id, sizeof l.id, p->r[s->a].parent); str_copy(l.name, sizeof l.name, p->r[s->a].title); l.number = p->r[s->a].shape; open_page(FILL_GRID, &l); } break;
   case H_AGAIN: if (p && !p->busy) { int f = p->fill; item a = p->about; throw_away(p); depth--; open_page(f, &a); } break;
-  case H_PLAY: if (p) return start_one(&p->about, p->about.at); break;
-  case H_PLAY_START: if (p) return start_one(&p->about, 0); break;
+  case H_PLAY: if (p) return start_picked(p, p->about.at); break;
+  case H_PLAY_START: if (p) return start_picked(p, 0); break;
+  case H_TRACK:                                        /* the next one; subtitles go round through none */
+    if (p && s->a == 0 && p->sound_count) p->sound_at = (p->sound_at + 1) % p->sound_count;
+    if (p && s->a == 1 && p->sub_count) p->sub_at = p->sub_at + 1 >= p->sub_count ? -1 : p->sub_at + 1;
+    break;
   case H_KEY: type(s->a); break;
   case H_FIELD: field = s->a; break;
   case H_CHECK: g_set.check = !g_set.check; break;
@@ -352,7 +363,21 @@ static float about(page *p, float y)                   /* what is at the top of 
     if (tx + a + 12 + b > px + pw - EDGE) { tx -= a + 12; by += 72; }      /* no room beside it: under it */
     button(H_PLAY_START, 0, tx + a + 12, by, b, 60, again, 0);
   } else button(H_PLAY, 0, tx, by, 200, 60, "Play", 1);
-  y = by + 60 + 44;
+  y = by + 60 + 30;
+  if (p->loaded && (p->sound_count > 1 || p->sub_count)) {      /* only when there is something to pick */
+    static const char *const NAME[2] = { "Audio", "Subtitles" };
+    for (int k = 0; k < 2; k++) {
+      const char *v = k == 0 ? (p->sound_count ? p->sounds[p->sound_at].name : "") : p->sub_at < 0 ? "Off" : p->subs[p->sub_at].name;
+      float q = hot(H_TRACK, k, 0, x, y, pw - 2 * EDGE, 64);
+      if (q > 0) d_box(x - 8, y + 2, pw - 2 * EDGE + 16, 60, 10, CARD, q);
+      d_text(NORMAL, x, y + 42, NAME[k], 220, INK, 1);
+      d_text(NORMAL, x + 220, y + 42, v[0] ? v : "Default", pw - 2 * EDGE - 220, BLUE, 1);
+      d_box(x, y + 63, pw - 2 * EDGE, 1, 0, LIFT, 0.7f);
+      y += 64;
+    }
+    y += 30;                                           /* the description's first line rises above where it is written */
+  }
+  y += 14;
   n = d_lines(SMALL, x, y, p->text, pw - 2 * EDGE, 30, 40, DIM, 1, 1);
   return y + (float)n * 30;
 }

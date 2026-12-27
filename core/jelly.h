@@ -30,6 +30,7 @@ typedef struct {
   char name[100], sub[72];
   int type, playable, played, number, season;
   u32 length, at;                                      /* ms; at: how far it has been seen */
+  int pick_sound, pick_subs;                           /* 0: as the settings say. Else the stream's Index + 1; pick_subs -1: none */
 } item;
 enum { SHAPE_TALL, SHAPE_SQUARE, SHAPE_WIDE, SHAPE_LIST };
 typedef struct {
@@ -48,6 +49,8 @@ typedef struct page {
   row r[ROWS];
   float y, v;
   int more;                                            /* a grid: the next part is wanted */
+  struct { int index; char name[48]; } sounds[8], subs[8];      /* a film's: what it can be played with */
+  int sound_count, sub_count, sound_at, sub_at;        /* at: the one picked; sub_at -1: none */
 } page;
 void page_free(page *p);
 
