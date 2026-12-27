@@ -153,7 +153,9 @@ static void story(const char *server_, const char *name, const char *pass)
   check("the first one again, still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && top()->rows > 0 && !top()->error[0] && str_eq(g_others[0].name, "passenger"));
   file = (char *)os_load("settings.txt", &n); check("both are kept", file && strstr(file, "\nother=") && strstr(file, "\tpassenger\t")); os_free(file);
   tap(H_USERS, -1, -1); run_ms(100); tap(H_USER, 0, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
-  tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_LOGOUT, -1, -1); until(settled, 20000); until(filled, 20000); run_ms(250);
+  tap(H_SETTINGS, -1, -1); run_ms(100);
+  for (int i = 0; i < 8 && !find_spot(H_LOGOUT, -1, -1); i++) { swipe(400, 700, 400, 400); run_ms(1500); }      /* down to it, should the settings grow */
+  tap(H_LOGOUT, -1, -1); until(settled, 20000); until(filled, 20000); run_ms(250);
   check("signing out leads to the one still signed in", login_state == LOGIN_IN && str_eq(g_set.name, name) && !g_other_count && top()->rows > 0 && !top()->error[0]);
   file = (char *)os_load("settings.txt", &n); check("and the other is gone from the settings", file && !strstr(file, "passenger")); os_free(file);
   /* the login ends on the server */
