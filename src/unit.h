@@ -72,6 +72,7 @@ void player_clip(void);                                /* the next test clip on 
 void player_toggle(void);
 void player_seek(u32 ms);
 void player_next(void);
+void player_prev(void);                                /* the beginning again, or the one before when it has only just begun */
 void player_stop(void);
 void player_hidden(void);                              /* the app has left the screen */
 void player_beat(void);                                /* fifty times a second */

@@ -353,6 +353,16 @@ void player_play(const item *items, int count, int at, u32 from)
 void player_clip(void) { os_lock(LOCK_PLAY); clip_mode = 1; go(); os_unlock(LOCK_PLAY); }
 void player_seek(u32 ms) { os_lock(LOCK_PLAY); if (!clip_mode && list_count) { list_from = ms; go(); } os_unlock(LOCK_PLAY); }
 void player_next(void) { os_lock(LOCK_PLAY); if (!clip_mode && list_at + 1 < list_count) { list_at++; list_from = 0; go(); } os_unlock(LOCK_PLAY); }
+void player_prev(void)
+{
+  os_lock(LOCK_PLAY);
+  if (!clip_mode && list_count) {
+    u32 at = started && !begin && str_eq(cur.id, list[list_at].id) ? film_ms() : list_from;
+    if (at <= 5000 && list_at) list_at--;
+    list_from = 0; go();
+  }
+  os_unlock(LOCK_PLAY);
+}
 
 void player_toggle(void)
 {
