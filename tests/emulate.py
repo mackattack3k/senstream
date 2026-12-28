@@ -848,7 +848,8 @@ def story_server():
     n = len(Gl.shown); tap_on("Resumefrom"); check("with it on, it does", until(lambda: len(Gl.shown) > n + 40, 30000), the_log()[-900:])
     check("and the log says so: the setting", "[settings] video while driving is turned on" in the_log(), the_log()[-900:])
     check("and the film that starts", "[player] a film starts while driving" in the_log(), the_log()[-900:])
-    tap(40, 100); advance(2500); tell_car(Car.hu, 2, 0, 0)
+    n = the_log().count("[player] play:"); emit("finger(int,int,int)", 0, 40, 100); advance(80); emit("finger(int,int,int)", 1, 40, 100); car_button(PREV); advance(2500)
+    check("nor does one that comes while it is being closed", the_log().count("[player] play:") == n and Decoder.log[-1][0] == "freed", the_log()[-600:]); tell_car(Car.hu, 2, 0, 0)
     n = the_log().count("[player] play:"); car_button(PLAY); advance(1500); check("a button does not bring back a film that was closed", the_log().count("[player] play:") == n, the_log()[-600:])
 
 

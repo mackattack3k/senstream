@@ -230,7 +230,7 @@ private:
   {
     ui_player p;
     player_tell(&p);
-    if (p.show == SHOW_NOTHING) return;                  /* nothing is open: a button does not bring back what was stopped */
+    if (p.show == SHOW_NOTHING || player_stopping()) return;                  /* nothing is open: a button does not bring back what was stopped */
     if (what == BUTTON_TOGGLE) player_toggle();
     if (what == BUTTON_NEXT) player_next();
     if (what == BUTTON_PREV) player_prev();

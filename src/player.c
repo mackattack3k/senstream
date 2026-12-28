@@ -260,7 +260,7 @@ static int play(void)
   sound_play(0);
   video_stop();
   while (__atomic_load_n(&fetching, __ATOMIC_ACQUIRE)) Sleep(10);
-  if (started && went != WENT_ENDED) cur_from = at;    /* to go on from there */
+  if (started && went != WENT_ENDED) { cur_from = at; started = 0; }      /* to go on from there. The stream's own time is in it now, and counts no more */
   return went;
 }
 
@@ -394,6 +394,7 @@ void player_stop(void)
   text = "";
   os_unlock(LOCK_PLAY);
 }
+int player_stopping(void) { return halt && !begin && player_state != PLAYER_IDLE; }
 void player_hidden(void) { if (film()) player_stop(); }      /* music goes on; the decoder is the car's too and is not kept while nobody looks */
 
 void player_beat(void)
