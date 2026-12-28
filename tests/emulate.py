@@ -679,6 +679,20 @@ def play_whole(times, first_ms, pcm):
     check("the decoder is given back", Decoder.log[-1] == ("freed", 1, 0), Decoder.log[-1])
 
 
+UPDATE_LIST = re.search(r"(?m)^UpdateList\s*=\s*([^\s;]*)", open(os.path.join(HERE, "app.conf"), encoding="utf-8").read())      # empty or gone: the app does not ask
+UPDATE_HOST = UPDATE_LIST and UPDATE_LIST[1] and UPDATE_LIST[1].split("//")[1].split("/")[0]
+
+
+def update_checked():
+    """at every start the app reads the update list once, signed in or not. Then what comes after is looked at without it"""
+    if not UPDATE_HOST: advance(10000); check("without a list nothing goes online at start", not Net.calls and not Net.permits, Net.calls); return
+    done = until(lambda: "[update]" in the_log(), 20000)
+    advance(10000)                                      # the network is given back after a quiet while
+    only = all(c[1] in ("https://%s:443/" % UPDATE_HOST, UPDATE_HOST) for c in Net.calls if c[0] in ("register", "name")) and Net.permits <= {(17, 53), (6, 443)}
+    check("at start the app goes online only for the update list", done and only, (Net.calls, Net.permits, the_log()[-600:]))
+    Net.calls.clear(); Net.permits.clear()
+
+
 def story_film():
     """clips as Jellyfin makes them; both places, pause"""
     times, first, pcm = clip("b.ts", make_clip.FILM); clip("a.ts", make_clip.PLAIN); open(os.path.join(STICK, "._a.ts"), "w").close()
@@ -687,7 +701,7 @@ def story_film():
     check("it asks for the full screen, and leaves OpenGL as it was", sees("Open in full screen") and not Gl.blend and Gl.mix == (7, 7, 7, 7), screen())
     tap_on("Full screen", True); check("the button for the full screen asks the unit for it", len(full_asked) == 1)
     tap(100, 600); check("a touch beside the button does nothing", len(full_asked) == 1 and not Decoder.log)
-    place(4); check("nothing goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
+    place(4); update_checked(); check("nothing else goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
     tap_on(CLIP); check("play: the first clip by name", until(lambda: len(Gl.shown) > 20, 9000) and "clip 1 of 2" in the_log(), the_log()[-1500:])
     l, t, _, _, r_, _, _, _, _, b = Gl.size[:10]
     check("the picture fills the width, in the middle", (round(l), round(r_)) == (10, 758) and abs((t + b) / 2 - 484) < 1 and abs((r_ - l) / (b - t) - 736 / 416) < .01, Gl.size)
@@ -798,10 +812,10 @@ def log_in():
 
 def story_server():
     """from the first start to a film, over plain http; tunnels; the login is kept"""
-    port = int(os.environ["JELLY"].rpartition(":")[2]); start(4); type_address("http://127.0.0.1:%d" % port)
+    port = int(os.environ["JELLY"].rpartition(":")[2]); start(4); update_checked(); type_address("http://127.0.0.1:%d" % port)
     check("typing alone goes nowhere", not Net.calls and not Net.permits)
     token = log_in()
-    check("leave was asked for names and this port only", Net.permits == {(17, 53), (6, port)}, Net.permits)
+    check("leave was asked for names and this port only", Net.permits - {(17, 53)} == {(6, port)}, Net.permits)      # names: the update check may have asked already
     check("and the server registered with the unit's network framework before the first connection", [c[0] for c in Net.calls][:4] == ["register", "control", "socket", "connect"] and Net.calls[0][1] == "http://127.0.0.1:%d/" % port, Net.calls[:4])
     advance(3000); check("posters have come: %d" % (len(Gl.tex) - 1), len(Gl.tex) > 6)
     items = api("GET", "/Items?recursive=true&includeItemTypes=Movie&sortBy=SortName", token=token)["Items"]; film = items[CPU == "A9"]        # each its own: they run at the same time

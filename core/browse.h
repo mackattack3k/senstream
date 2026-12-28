@@ -20,7 +20,7 @@ extern u32 ui_from;
 int ui_moving(void);                                   /* 1: something has changed or is on its way, draw again */
 
 enum { SHOW_NOTHING, SHOW_PLAY, SHOW_PAUSE, SHOW_BUSY };
-typedef struct { int show, sound_only, next; u32 at, length; item now; const char *text; } ui_player;
+typedef struct { int show, sound_only, next; u32 at, length; item now; const char *text; int active; } ui_player;      /* active: loading, playing or paused, not only a text */
 void ui_playing(const ui_player *p);                   /* what the player does, told all the time. SHOW_NOTHING: there is nothing in it */
 
 /* ---- the drawing thread, from draw_all ---- */

@@ -63,6 +63,7 @@ extern "C" int ihu_main(void)
   permit_start();
   ui_start();
   jelly_start();
+  update_start();
   art_start();
   sound_start();
   player_start();

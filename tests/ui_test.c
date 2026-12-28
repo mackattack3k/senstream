@@ -90,6 +90,34 @@ static void story(const char *server_, const char *name, const char *pass)
   int films = -1;
   for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Movies")) films = i;
   check("it has a row of films", films >= 0 && home->r[films].count >= 4);
+  /* a newer version: the note on the home page */
+  { static const char LIST[] = "{\"apps\": [{\"id\": \"0x00000001\", \"version\": \"9.0.0\"}, {\"id\": \"0x000000E8\", \"name\": \"Senstream\", \"version\": \"0.10.0\"}]}";
+    char v[16];
+    check("the list gives the version of this app's ID", update_read(LIST, sizeof LIST - 1, "0x000000E8", v, sizeof v) && str_eq(v, "0.10.0"));
+    { static const char BAD[] = "{\"apps\": [{\"id\": \"0xE8\", \"version\": \"9.0.0\\r\\naddress=x\"}]}";
+      check("a version with more than digits and dots is none", !update_read(BAD, sizeof BAD - 1, "0xE8", v, sizeof v) && !v[0]); }
+    check("an ID that is not in the list gives none", !update_read(LIST, sizeof LIST - 1, "0x000000E9", v, sizeof v));
+    check("the ID is a number, however it is written", update_read(LIST, sizeof LIST - 1, "0xe8", v, sizeof v) && update_read(LIST, sizeof LIST - 1, "232", v, sizeof v));
+    check("versions are compared part by part", version_newer("0.10.0", "0.9.9") && version_newer("1.0.0", "0.99.0") && !version_newer("0.3.0", "0.3.0") && !version_newer("0.2.9", "0.3.0"));
+    check("what is not a version is not newer", !version_newer("preview", "0.3.0") && !version_newer("0.4.0", "test"));
+    { static const char LONG[] = "{\"apps\": [{\"id\": \"0xE8\", \"version\": \"1.0.0000000000000-beta\"}]}";
+      check("nor one that is cut off", !update_read(LONG, sizeof LONG - 1, "0xE8", v, sizeof v) && !v[0]); }
+    check("a number that does not fit is no version", !version_newer("0.4294967299.0", "0.1.0") && !version_newer("99999999999.0.0", "0.1.0"));
+    fake.show = SHOW_PLAY; fake.text = "a text"; frame(); check("a text of the player does not hold the check back", !update_wait);
+    fake.active = 1; frame(); check("something that is paused does", update_wait); memset(&fake, 0, sizeof fake); run_ms(50);
+    check("no note while nothing newer is known", !find_spot(H_UPDATE_OK, -1, -1));
+    str_copy(update_version, sizeof update_version, "99.0.0"); update_ready = 1; run_ms(50);
+    check("a newer version brings the note", find_spot(H_UPDATE_OK, -1, -1) && find_spot(H_UPDATE_SKIP, -1, -1));
+    tap(H_UPDATE_OK, -1, -1); check("Later takes it away", !find_spot(H_UPDATE_OK, -1, -1) && !g_set.skip_update[0]);
+    update_seen = 0; moving = 1; run_ms(50);
+    tap(H_UPDATE_SKIP, -1, -1); check("Skip this version takes it away and keeps that version", !find_spot(H_UPDATE_OK, -1, -1) && str_eq(g_set.skip_update, "99.0.0"));
+    str_copy(update_version, sizeof update_version, "99.1.0"); moving = 1; run_ms(50);
+    check("a newer one than that asks again", find_spot(H_UPDATE_OK, -1, -1) != 0);
+    tap(H_SETTINGS, -1, -1); run_ms(300); tap(H_SET, 7, -1); u32 sn = 0; char *saved = (char *)os_load("settings.txt", &sn);
+    check("the setting turns it off, and is kept", !g_set.update_check && saved && str_find(saved, "update_check=0") >= 0); os_free(saved);
+    tap(H_BACK, -1, -1); run_ms(300); check("then there is no note", !find_spot(H_UPDATE_OK, -1, -1));
+    tap(H_SETTINGS, -1, -1); run_ms(300); tap(H_SET, 7, -1); tap(H_BACK, -1, -1); run_ms(300); check("on again, the note is back", g_set.update_check && find_spot(H_UPDATE_OK, -1, -1));
+    update_ready = 0; update_version[0] = g_set.skip_update[0] = 0; settings_save(); run_ms(50); }
   /* moving about */
   float row_y = 0; for (int i = 0; i < band_count; i++) if (bands[i].r == &home->r[films]) row_y = (bands[i].y0 + bands[i].y1) / 2;
   swipe(600, row_y, 300, row_y); float at = home->r[films].x; run_ms(1500); check("a row goes sideways and on by itself", at > 200 && home->r[films].x > at && home->y == 0);

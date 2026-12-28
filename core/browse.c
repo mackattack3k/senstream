@@ -4,6 +4,7 @@
  * what the last frame has left. LOCK_UI is held throughout, as Qt draws on another thread than it takes touches on. */
 #include "browse.h"
 #include "art.h"
+#include "update.h"
 
 enum { INK = 0xF2F4F8, DIM = 0x98A2B3, FAINT = 0x5B6474, CARD = 0x1A1F29, LIFT = 0x262D3A, BACK = 0x0B0D12, BLUE = 0x00A4DC, RED = 0xF07178 };
 #define EDGE 24.0f
@@ -19,13 +20,14 @@ static u32 now, gone;                                  /* this frame's time, and
 static ui_player pl;
 static int player_open, settings_open, users_open, typing_login, other_server, on_search;      /* on_search: the page on top is a search */
 static u32 touched;                                    /* the controls over a film stay for a while after a touch */
+static int update_seen, update_drawn;                  /* seen: Later was pressed, not again until the next start */
 
 static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endorsed by the Jellyfin team.";
 
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
   H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
-  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_NOTHING };
+  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; } spot;
 static spot spots[260];
 static int spot_count;
@@ -151,18 +153,20 @@ static int open_item(const item *i, const row *r, int index)
 }
 static void set(int which, int by)
 {
-  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video };
-  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0, 2 };
+  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video, &g_set.update_check };
+  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0, 2, 2 };
   if (which == 5) { int d = *v[5] + 25 * by; if (d >= -300 && d <= 500) *v[5] = d; }
   else *v[which] = (*v[which] + by + count[which]) % count[which];
   settings_save(); settings_tell();
   if (which == 6) os_log("[settings] video while driving is turned %s", g_set.drive_video ? "on" : "off");
+  if (which == 7) { os_log("[settings] check for updates is turned %s", g_set.update_check ? "on" : "off"); update_start(); }
 }
 static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H_BACK] = "back", [H_SETTINGS] = "settings", [H_CARD] = "a card", [H_ALL] = "see all", [H_AGAIN] = "try again",
   [H_PLAY] = "play", [H_PLAY_START] = "from the start", [H_CHECK] = "validate certificate", [H_CONNECT] = "connect", [H_LOGIN] = "log in",
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
   [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
-  [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding", [H_TRACK] = "a track", [H_PLAYED] = "played", [H_SHUFFLE] = "shuffle" };
+  [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding", [H_TRACK] = "a track", [H_PLAYED] = "played", [H_SHUFFLE] = "shuffle",
+  [H_UPDATE_OK] = "update: later", [H_UPDATE_SKIP] = "update: skip this version" };
 static int act(const spot *s)
 {
   if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : users_open ? ", in the users" : "");
@@ -199,6 +203,8 @@ static int act(const spot *s)
       if (!home_next && login_state == LOGIN_IN) home_next = new_page(FILL_HOME, 0);      /* Continue Watching and Next Up change */
     }
     break;
+  case H_UPDATE_OK: update_seen = 1; break;
+  case H_UPDATE_SKIP: str_copy(g_set.skip_update, sizeof g_set.skip_update, update_version); settings_save(); break;
   case H_SHUFFLE:                                      /* the songs of the list, mixed */
     if (p && p->loaded && p->rows) {
       u32 r[1];
@@ -469,6 +475,20 @@ static float list_row(page *p, int k, float y)
   d_box(x, y + 67, w, 1, 0, LIFT, 0.7f);
   return y + 68;
 }
+static float update_note(float y)                     /* a newer version is out, at the top of the home page */
+{
+  if (tile || !g_set.update_check || !update_ready || update_seen || str_eq(update_version, g_set.skip_update)) return y;      /* the tile has no room for it */
+  char t[120];
+  fmt(t, sizeof t, "Senstream %s is available. Update it in Homebrew or with a USB stick.", update_version);
+  float x = px + EDGE, w = pw - 2 * EDGE;
+  int n = d_lines(NORMAL, x + 24, y + 44, t, w - 48, 36, 3, INK, 1, 0);
+  float h = 44 + (float)n * 36 + 80;
+  d_box(x, y + 4, w, h, 18, CARD, 1);
+  d_lines(NORMAL, x + 24, y + 44, t, w - 48, 36, 3, INK, 1, 1);
+  button(H_UPDATE_OK, 0, x + 24, y + h - 76, 160, 60, "Later", 1);
+  button(H_UPDATE_SKIP, 0, x + 200, y + h - 76, 300, 60, "Skip this version", 0);
+  return y + h + 24;
+}
 static void show_page(page *p, float top, float bottom)
 {
   float in = now - page_since < 180 ? (float)(now - page_since) / 180 : 1;
@@ -481,6 +501,7 @@ static void show_page(page *p, float top, float bottom)
   roll(&p->y, &p->v, page_most);
   float y = top - (float)(int)p->y + (1 - in) * 30 + 6, start = y;
   if (!grid && p->fill != FILL_HOME && p->fill != FILL_SEARCH) y = about(p, y + 8);
+  if (p->fill == FILL_HOME) y = update_note(y);
   if (p->error[0] && !p->busy) {
     int n = d_lines(NORMAL, px + 60, y + 60, p->error, pw - 120, 36, 4, INK, 1, 1);
     button(H_AGAIN, 0, px + pw / 2 - 100, y + 50 + (float)n * 36, 200, 60, "Retry", 0);
@@ -526,7 +547,7 @@ static float set_row(int which, float y, const char *name, const char *value, in
   float q = on < 3 ? hot(H_SET, which, 0, x, y, w, 76) : 0;
   if (q > 0) d_box(x - 8, y + 2, w + 16, 72, 10, CARD, q);
   d_text(NORMAL, x, y + 47, name, on < 2 ? w - 90 : w - 300, INK, 1);      /* a switch needs less room than a choice */
-  if (on < 2) { static float k[7]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
+  if (on < 2) { static float k[8]; k[which] = to(k[which], (float)on, 60); d_box(r - 64, y + 21, 64, 34, 17, on ? BLUE : LIFT, 1); d_box(r - 60 + 30 * k[which], y + 25, 26, 26, 13, INK, 1); }
   else if (on == 2) d_text(NORMAL, r - d_width(NORMAL, value), y + 47, value, 280, BLUE, 1);
   else {
     button(H_LESS, which, r - 270, y + 10, 70, 56, "\xE2\x88\x92", 0); button(H_MORE, which, r - 70, y + 10, 70, 56, "+", 0);
@@ -555,6 +576,7 @@ static void show_settings(float top, float bottom)
   y = set_row(5, y, "Video Delay", t, 3);
   y = set_row(0, y, "Validate certificate", "", g_set.check);
   if (str_find(g_set.address, "http://") == 0) { int n = d_lines(SMALL, px + EDGE, y + 34, "This connection is not secure. Others on the network may be able to read your password.", pw - 2 * EDGE, 28, 3, RED, 1, 1); y += 18 + 28 * (float)n; }
+  y = set_row(7, y, "Check for updates", "", g_set.update_check);
   y = set_row(6, y, "Allow video while driving (dangerous)", "", g_set.drive_video);
   { int n = d_lines(SMALL, px + EDGE, y + 34, "Watching video while driving is dangerous, and against the law in many countries. You are responsible for using this. It turns off when the app starts again.", pw - 2 * EDGE, 28, 4, RED, 1, 1); y += 18 + 28 * (float)n; }
   y += 24;
@@ -786,6 +808,7 @@ int ui_frame(u32 ticks, rect *film)
   if (pw <= 0 || ph <= 0) { os_unlock(LOCK_UI); return 0; }
   press = pressed.id ? to(press, 1, 40) : 0;
   int state = drawn_login = login_state, in = state == LOGIN_IN;
+  update_drawn = update_ready;
   if (player_open) show_player(film);
   else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }
   else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }
@@ -811,7 +834,7 @@ int ui_frame(u32 ticks, rect *film)
 int ui_moving(void)
 {
   int fresh = 0;
-  if (moving || art_news || login_state != drawn_login) return 1;
+  if (moving || art_news || login_state != drawn_login || update_ready != update_drawn) return 1;
   os_lock(LOCK_UI);
   if (home_next && !home_next->busy && !finger.on) fresh = 1;
   os_unlock(LOCK_UI);
@@ -827,6 +850,7 @@ void ui_playing(const ui_player *p)
   if (p->show != pl.show || p->text != pl.text || p->at / 500 != pl.at / 500 || !str_eq(p->now.id, pl.now.id)) moving = 1;
   if (p->show != pl.show && p->show == SHOW_PAUSE) touched = now;
   pl = *p;
+  update_wait = pl.active;
   if (was != SHOW_NOTHING && pl.show == SHOW_NOTHING) {      /* over: what was seen is under Continue watching now, or no longer */
     if (!(p->text && p->text[0])) player_open = 0;
     if (depth && !home_next && login_state == LOGIN_IN) home_next = new_page(FILL_HOME, 0);
