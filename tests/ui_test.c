@@ -180,7 +180,10 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_SEARCH, -1, -1); run_ms(100); word("paper"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250); check("a search from there", depth == 4 && top()->rows > 0);
   tap(H_BACK, -1, -1); run_ms(250); tap(H_BACK, -1, -1); run_ms(250);
   check("back leads to what was found, with its own words", depth == 2 && top()->rows == 2 && str_eq(words, "kustvakten") && !find_spot(H_KEY, -1, -1));
-  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("f"); tap(H_KEY, 0xF6, -1); word("rsta"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
+  tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("f");
+  check("letters with accents have no keys of their own", !find_spot(H_KEY, 0xE5, -1) && !find_spot(H_KEY, 0xE4, -1) && !find_spot(H_KEY, 0xF6, -1));
+  { spot o = *find_spot(H_KEY, 'o', -1); does(ui_touch(0, (int)(o.x + o.w / 2), (int)(o.y + o.h / 2), t0)); run_ms(500); int hx = (int)(held.x + held.w / 2), hy = (int)(held.y + held.h / 2); does(ui_touch(2, hx, hy, t0)); run_ms(30); does(ui_touch(1, hx, hy, t0)); run_ms(30); }
+  word("rsta"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
   check("letters like \xC3\xB6 find too", str_eq(words, "f\xC3\xB6rsta") && top()->rows == 1 && str_eq(top()->r[0].title, "Albums") && top()->r[0].count == 1);
   tap(H_FIELD, 3, -1); while (words[0]) tap(H_KEY, K_DELETE, -1); word("zzzq"); tap(H_FIND, -1, -1); until(filled, 20000); run_ms(250);
   check("nothing found is said", top()->loaded && !top()->rows && !top()->error[0]);

@@ -99,8 +99,8 @@ static char *field_text(int *cap)
   return field == 0 ? address : field == 1 ? user : field == 2 ? password : words;
 }
 static const char *const KEYS[3][4] = {
-  { "1234567890", "qwertyuiop\xC3\xA5", "asdfghjkl\xC3\xB6\xC3\xA4", "zxcvbnm.-/" },
-  { "1234567890", "QWERTYUIOP\xC3\x85", "ASDFGHJKL\xC3\x96\xC3\x84", "ZXCVBNM.-/" },
+  { "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.-/" },
+  { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM.-/" },
   { "1234567890", "!\"#$%&/()=?", "@+*'^~<>|\\:", "_-;,.{}[]" } };
 enum { K_SHIFT = 1000, K_SIGNS, K_DELETE, K_SPACE };
 static const struct { char key; u16 alt[7]; } ACCENTS[] = {      /* a letter held down gives these, as on a phone */
@@ -600,7 +600,7 @@ static void show_users(float top, float bottom)
 /* ---- setting up ---- */
 static void keyboard(float bottom)
 {
-  float kh = 66, y = bottom - 5 * kh - 8, w = (pw - 16) / 11;
+  float kh = 66, y = bottom - 5 * kh - 8, w = (pw - 16) / (signs ? 11 : 10);      /* as many as the longest row has */
   for (int r = 0; r < 4; r++, y += kh) {
     const char *k = KEYS[signs ? 2 : shift][r];
     int n = 0;
@@ -616,13 +616,15 @@ static void keyboard(float bottom)
     }
   }
   static const struct { int code; float w; const char *text; } LAST[4] = { { K_SHIFT, 2, "Shift" }, { K_SIGNS, 2, "#+=" }, { K_SPACE, 4.5f, "Space" }, { K_DELETE, 2.5f, "Delete" } };
-  float x = px + 8;
+  float x = px + 8, letter = w;
+  w = (pw - 16) / 11;                                  /* the last row stays as it is with the signs */
   for (int i = 0; i < 4; x += LAST[i++].w * w) {
     float p = hot(H_KEY, LAST[i].code, 9, x, y, LAST[i].w * w, kh);
     int on = (LAST[i].code == K_SHIFT && shift) || (LAST[i].code == K_SIGNS && signs);
     d_box(x + 3, y + 3, LAST[i].w * w - 6, kh - 6, 9, p > 0 || on ? BLUE : CARD, 1);
     centred(SMALL, x + LAST[i].w * w / 2, y + kh / 2 + 7, LAST[i].text, 200, INK, 1);
   }
+  w = letter;
   held.open = held.n = 0;
   if (!finger.on || finger.drag != 4 || pressed.id != H_KEY) return;
   for (int i = 0; i < (int)(sizeof ACCENTS / sizeof *ACCENTS); i++)      /* a letter held down: its accents over it, capitals for a capital */
