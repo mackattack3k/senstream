@@ -79,7 +79,16 @@ static void story(const char *server_, const char *name, const char *pass)
     check("a press the screen cancels still types", str_eq(field_text(&cap), "a")); tap(H_KEY, K_DELETE, -1);
     spot sl = *find_spot(H_KEY, '/', -1);
     for (int i = 0; i < 2; i++) { does(ui_touch(0, (int)(sl.x + sl.w / 2), (int)(sl.y + sl.h / 2), t0)); run_ms(16); does(ui_touch(1, (int)(sl.x + sl.w / 2), (int)(sl.y + sl.h / 2), t0)); run_ms(16); }
-    check("two quick presses on / give //", str_eq(field_text(&cap), "//")); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1); }
+    check("two quick presses on / give //", str_eq(field_text(&cap), "//")); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
+    spot e = *find_spot(H_KEY, 'e', -1); int ex = (int)(e.x + e.w / 2), ey = (int)(e.y + e.h / 2);      /* held down: its accents */
+    tap(H_KEY, 'e', -1); check("a short tap types only the letter, with no accents shown", str_eq(field_text(&cap), "e") && !held.open); tap(H_KEY, K_DELETE, -1);
+    does(ui_touch(0, ex, ey, t0)); run_ms(500); check("a letter held down shows its accents over it", held.open && held.n == 4 && held.alt[1] == 0xE8 && held.y < e.y);
+    does(ui_touch(2, (int)(held.x + held.w * 1.5f), (int)(held.y + held.h / 2), t0)); run_ms(30); does(ui_touch(1, (int)(held.x + held.w * 1.5f), (int)(held.y + held.h / 2), t0)); run_ms(30);
+    check("sliding to one and lifting types it, in place of the letter", str_eq(field_text(&cap), "\xC3\xA8")); tap(H_KEY, K_DELETE, -1);
+    does(ui_touch(0, ex, ey, t0)); run_ms(500); does(ui_touch(1, ex, ey, t0)); run_ms(30); check("lifted on the key itself, it is only the letter", str_eq(field_text(&cap), "e")); tap(H_KEY, K_DELETE, -1);
+    tap(H_KEY, K_SHIFT, -1); e = *find_spot(H_KEY, 'E', -1); does(ui_touch(0, (int)(e.x + e.w / 2), (int)(e.y + e.h / 2), t0)); run_ms(500);
+    does(ui_touch(2, (int)(held.x + held.w / 2), (int)(held.y + held.h / 2), t0)); run_ms(30); does(ui_touch(1, (int)(held.x + held.w / 2), (int)(held.y + held.h / 2), t0)); run_ms(30);
+    check("with Shift, the accents are capitals", str_eq(field_text(&cap), "\xC3\x89") && !shift); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1); }
   word(server_); check("the address as it was typed", str_eq(address, server_)); if (!str_eq(address, server_)) printf("      %s\n", address);
   tap(H_CHECK, -1, -1); check("the certificate's check can be turned off", !g_set.check); tap(H_CHECK, -1, -1);
   tap(H_CONNECT, -1, -1); check("a code is shown", until(has_code, 20000)); run_ms(50);

@@ -103,6 +103,10 @@ static const char *const KEYS[3][4] = {
   { "1234567890", "QWERTYUIOP\xC3\x85", "ASDFGHJKL\xC3\x96\xC3\x84", "ZXCVBNM.-/" },
   { "1234567890", "!\"#$%&/()=?", "@+*'^~<>|\\:", "_-;,.{}[]" } };
 enum { K_SHIFT = 1000, K_SIGNS, K_DELETE, K_SPACE };
+static const struct { char key; u16 alt[7]; } ACCENTS[] = {      /* a letter held down gives these, as on a phone */
+  { 'a', { 0xE0, 0xE1, 0xE2, 0xE4, 0xE5, 0xE6, 0xE3 } }, { 'c', { 0xE7 } }, { 'e', { 0xE9, 0xE8, 0xEA, 0xEB } }, { 'i', { 0xED, 0xEC, 0xEE, 0xEF } }, { 'n', { 0xF1 } },
+  { 'o', { 0xF6, 0xF8, 0xF3, 0xF2, 0xF4, 0xF5 } }, { 's', { 0xDF } }, { 'u', { 0xFC, 0xFA, 0xF9, 0xFB } }, { 'y', { 0xFD, 0xFF } } };
+static struct { int key, typed, n, at, open; u32 t; float x, y, w, h; int alt[7]; } held;      /* the key held down; open: its accents are drawn from x, y, each w x h */
 
 static void type(int key)
 {
@@ -263,8 +267,15 @@ static int touch(int kind, float x, float y, u32 ticks)
     if (over_film || flying) return UI_NOTHING;        /* the first touch only brings the controls, or stops what flies */
     for (int i = spot_count - 1; i >= 0; i--) if (x >= spots[i].x && x < spots[i].x + spots[i].w && y >= spots[i].y && y < spots[i].y + spots[i].h) { pressed = spots[i]; break; }
     if (pressed.id == H_BAR) finger.drag = 3;
-    if (pressed.id == H_KEY) { finger.drag = 4; return act(&pressed); }      /* a key types when pressed: a finger that slides or lifts beside it still counts */
+    if (pressed.id == H_KEY) {                         /* a key types when pressed: a finger that slides or lifts beside it still counts */
+      int cap, n = (int)strlen(field_text(&cap)), r;
+      finger.drag = 4; r = act(&pressed);
+      memset(&held, 0, sizeof held); held.key = pressed.a; held.t = ticks; held.at = -1; held.typed = (int)strlen(field_text(&cap)) > n;
+      return r;
+    }
   }
+  if (finger.drag == 4 && kind == 2 && held.open) held.at = y >= held.y - 60 && y < held.y + held.h && x >= held.x && x < held.x + held.w * (float)held.n ? (int)((x - held.x) / held.w) : -1;
+  if (finger.drag == 4 && kind == 1) { if (held.open && held.at >= 0 && held.typed) { type(K_DELETE); type(held.alt[held.at]); } memset(&held, 0, sizeof held); }      /* the accent in place of the letter */
   if (finger.drag == 4 && kind != 1) return UI_NOTHING;
   if (!finger.on) return UI_NOTHING;
   if (finger.drag == 3 && kind != 1 && bar_w > 0) { float k = (x - bar_x) / bar_w; bar_at = k < 0 ? 0 : k > 0.995f ? 0.995f : k; touched = ticks; return UI_NOTHING; }
@@ -611,6 +622,22 @@ static void keyboard(float bottom)
     int on = (LAST[i].code == K_SHIFT && shift) || (LAST[i].code == K_SIGNS && signs);
     d_box(x + 3, y + 3, LAST[i].w * w - 6, kh - 6, 9, p > 0 || on ? BLUE : CARD, 1);
     centred(SMALL, x + LAST[i].w * w / 2, y + kh / 2 + 7, LAST[i].text, 200, INK, 1);
+  }
+  held.open = held.n = 0;
+  if (!finger.on || finger.drag != 4 || pressed.id != H_KEY) return;
+  for (int i = 0; i < (int)(sizeof ACCENTS / sizeof *ACCENTS); i++)      /* a letter held down: its accents over it, capitals for a capital */
+    if (ACCENTS[i].key == (held.key | 32)) for (int k = 0; k < 7 && ACCENTS[i].alt[k]; k++) { int c = ACCENTS[i].alt[k]; held.alt[held.n++] = held.key & 32 || c == 0xDF ? c : c == 0xFF ? 0x178 : c - 32; }
+  if (!held.n) return;
+  if (now - held.t < 450) { moving = 1; return; }      /* drawn again when it is time */
+  held.open = 1; held.w = w; held.h = kh; held.y = pressed.y - kh - 6; held.x = pressed.x + pressed.w / 2 - w * (float)held.n / 2;
+  if (held.x < px + 8) held.x = px + 8;
+  if (held.x + w * (float)held.n > px + pw - 8) held.x = px + pw - 8 - w * (float)held.n;
+  d_box(held.x - 6, held.y - 6, w * (float)held.n + 12, kh + 12, 14, BACK, 1);
+  for (int i = 0; i < held.n; i++) {
+    char t[3] = { (char)(0xC0 | held.alt[i] >> 6), (char)(0x80 | (held.alt[i] & 63)), 0 };
+    float x = held.x + (float)i * w;
+    d_box(x + 3, held.y + 3, w - 6, kh - 6, 9, i == held.at ? BLUE : LIFT, 1);
+    centred(NORMAL, x + w / 2, held.y + kh / 2 + 9, t, w, INK, 1);
   }
 }
 static void text_field(int which, float y, const char *name, const char *text, const char *example)
