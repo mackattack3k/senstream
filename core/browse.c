@@ -850,7 +850,7 @@ void ui_playing(const ui_player *p)
   if (p->show != pl.show || p->text != pl.text || p->at / 500 != pl.at / 500 || !str_eq(p->now.id, pl.now.id)) moving = 1;
   if (p->show != pl.show && p->show == SHOW_PAUSE) touched = now;
   pl = *p;
-  update_wait = pl.show != SHOW_NOTHING;
+  update_wait = pl.active;
   if (was != SHOW_NOTHING && pl.show == SHOW_NOTHING) {      /* over: what was seen is under Continue watching now, or no longer */
     if (!(p->text && p->text[0])) player_open = 0;
     if (depth && !home_next && login_state == LOGIN_IN) home_next = new_page(FILL_HOME, 0);

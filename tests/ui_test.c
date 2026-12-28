@@ -100,6 +100,11 @@ static void story(const char *server_, const char *name, const char *pass)
     check("the ID is a number, however it is written", update_read(LIST, sizeof LIST - 1, "0xe8", v, sizeof v) && update_read(LIST, sizeof LIST - 1, "232", v, sizeof v));
     check("versions are compared part by part", version_newer("0.10.0", "0.9.9") && version_newer("1.0.0", "0.99.0") && !version_newer("0.3.0", "0.3.0") && !version_newer("0.2.9", "0.3.0"));
     check("what is not a version is not newer", !version_newer("preview", "0.3.0") && !version_newer("0.4.0", "test"));
+    { static const char LONG[] = "{\"apps\": [{\"id\": \"0xE8\", \"version\": \"1.0.0000000000000-beta\"}]}";
+      check("nor one that is cut off", !update_read(LONG, sizeof LONG - 1, "0xE8", v, sizeof v) && !v[0]); }
+    check("a number that does not fit is no version", !version_newer("0.4294967299.0", "0.1.0") && !version_newer("99999999999.0.0", "0.1.0"));
+    fake.show = SHOW_PLAY; fake.text = "a text"; frame(); check("a text of the player does not hold the check back", !update_wait);
+    fake.active = 1; frame(); check("something that is paused does", update_wait); memset(&fake, 0, sizeof fake); run_ms(50);
     check("no note while nothing newer is known", !find_spot(H_UPDATE_OK, -1, -1));
     str_copy(update_version, sizeof update_version, "99.0.0"); update_ready = 1; run_ms(50);
     check("a newer version brings the note", find_spot(H_UPDATE_OK, -1, -1) && find_spot(H_UPDATE_SKIP, -1, -1));

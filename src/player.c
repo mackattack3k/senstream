@@ -417,6 +417,7 @@ void player_tell(ui_player *p)                         /* for the screen */
   os_lock(LOCK_PLAY);
   p->text = text;
   p->show = s == PLAYER_PLAYING ? SHOW_PAUSE : s == PLAYER_PAUSED ? SHOW_PLAY : s == PLAYER_LOADING && !(halt && !begin) ? SHOW_BUSY : text[0] ? SHOW_PLAY : SHOW_NOTHING;
+  p->active = s != PLAYER_IDLE;
   if (begin || !clip_mode) p->now = list[list_at];
   if (clip_mode) { memset(&p->now, 0, sizeof p->now); str_copy(p->now.name, sizeof p->now.name, "Test clip"); p->now.playable = 1; }
   p->sound_only = p->now.playable == 2;

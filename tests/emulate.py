@@ -665,15 +665,17 @@ def play_whole(times, first_ms, pcm):
     check("the decoder is given back", Decoder.log[-1] == ("freed", 1, 0), Decoder.log[-1])
 
 
-UPDATE_HOST = "raw.githubusercontent.com"
+UPDATE_LIST = re.search(r"(?m)^UpdateList\s*=\s*([^\s;]*)", open(os.path.join(HERE, "app.conf"), encoding="utf-8").read())      # empty or gone: the app does not ask
+UPDATE_HOST = UPDATE_LIST and UPDATE_LIST[1] and UPDATE_LIST[1].split("//")[1].split("/")[0]
 
 
 def update_checked():
     """at every start the app reads the update list once, signed in or not. Then what comes after is looked at without it"""
+    if not UPDATE_HOST: advance(10000); check("without a list nothing goes online at start", not Net.calls and not Net.permits, Net.calls); return
     done = until(lambda: "[update]" in the_log(), 20000)
+    advance(10000)                                      # the network is given back after a quiet while
     only = all(c[1] in ("https://%s:443/" % UPDATE_HOST, UPDATE_HOST) for c in Net.calls if c[0] in ("register", "name")) and Net.permits <= {(17, 53), (6, 443)}
     check("at start the app goes online only for the update list", done and only, (Net.calls, Net.permits, the_log()[-600:]))
-    advance(10000)                                      # the network is given back after a quiet while
     Net.calls.clear(); Net.permits.clear()
 
 
