@@ -280,7 +280,7 @@ static int touch(int kind, float x, float y, u32 ticks)
       return r;
     }
   }
-  if (finger.drag == 4 && kind == 2 && held.open) held.at = y >= held.y - 60 && y < held.y + held.h && x >= held.x && x < held.x + held.w * (float)held.n ? (int)((x - held.x) / held.w) : -1;
+  if (finger.drag == 4 && kind && held.open) held.at = y >= held.y - 60 && y < held.y + held.h && x >= held.x && x < held.x + held.w * (float)held.n ? (int)((x - held.x) / held.w) : -1;
   if (finger.drag == 4 && kind == 1) { if (held.open && held.at >= 0 && held.typed) { type(K_DELETE); type(held.alt[held.at]); } memset(&held, 0, sizeof held); }      /* the accent in place of the letter */
   if (finger.drag == 4 && kind != 1) return UI_NOTHING;
   if (!finger.on) return UI_NOTHING;
@@ -633,6 +633,7 @@ static void keyboard(float bottom)
       int code = (u8)t[0];
       if (code >= 0x80) { t[1] = *k++; code = (code & 31) << 6 | (t[1] & 63); }
       float p = hot(H_KEY, code, r, x, y, w, kh);
+      if (finger.drag == 4 && pressed.id == H_KEY && r == pressed.b && (code | 32) == (pressed.a | 32)) { pressed.x = x; pressed.y = y; pressed.w = w; }      /* the keys can move under the finger: the accents follow */
       d_box(x + 3, y + 3, w - 6, kh - 6, 9, p > 0 ? BLUE : LIFT, 1);
       centred(NORMAL, x + w / 2, y + kh / 2 + 9, t, w, INK, 1);
     }
