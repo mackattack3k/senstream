@@ -45,6 +45,7 @@ int update_read(const char *t, u32 n, const char *id, char *version, int cap)
     json_str(json_key(it, "id"), one, sizeof one);
     if (id_number(one) < 0 || id_number(one) != id_number(id)) continue;      /* the same number however it is written */
     json_str(json_key(it, "version"), version, cap);
+    for (const char *c = version; *c; c++) if ((*c < '0' || *c > '9') && *c != '.') { version[0] = 0; break; }      /* it goes into settings.txt: digits and dots only */
     return version[0] != 0;
   }
   return 0;

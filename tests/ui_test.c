@@ -94,6 +94,8 @@ static void story(const char *server_, const char *name, const char *pass)
   { static const char LIST[] = "{\"apps\": [{\"id\": \"0x00000001\", \"version\": \"9.0.0\"}, {\"id\": \"0x000000E8\", \"name\": \"Senstream\", \"version\": \"0.10.0\"}]}";
     char v[16];
     check("the list gives the version of this app's ID", update_read(LIST, sizeof LIST - 1, "0x000000E8", v, sizeof v) && str_eq(v, "0.10.0"));
+    { static const char BAD[] = "{\"apps\": [{\"id\": \"0xE8\", \"version\": \"9.0.0\\r\\naddress=x\"}]}";
+      check("a version with more than digits and dots is none", !update_read(BAD, sizeof BAD - 1, "0xE8", v, sizeof v) && !v[0]); }
     check("an ID that is not in the list gives none", !update_read(LIST, sizeof LIST - 1, "0x000000E9", v, sizeof v));
     check("the ID is a number, however it is written", update_read(LIST, sizeof LIST - 1, "0xe8", v, sizeof v) && update_read(LIST, sizeof LIST - 1, "232", v, sizeof v));
     check("versions are compared part by part", version_newer("0.10.0", "0.9.9") && version_newer("1.0.0", "0.99.0") && !version_newer("0.3.0", "0.3.0") && !version_newer("0.2.9", "0.3.0"));
