@@ -74,6 +74,20 @@ static void describe(QIVIBuiltInSystemUI *ui, bool collapsed)
   LOG("[view] tile: %s", collapsed ? "name and picture given" : "cleared, the app is open");
 }
 
+/* ---- the car's buttons ------------------------------------------------------------ */
+
+/* The unit's Qt gives the app that has the sound the buttons beside the knob as keys. (From aaayd's Plex app.) */
+enum { BUTTON_NONE, BUTTON_TOGGLE, BUTTON_NEXT, BUTTON_PREV };
+static int button(int qt_key)
+{
+  switch (qt_key) {
+  case 0x01000080: case 0x01000085: case 0x01000086: return BUTTON_TOGGLE;      /* Qt::Key_MediaPlay, Pause, TogglePlayPause */
+  case 0x01000083: return BUTTON_NEXT;
+  case 0x01000082: return BUTTON_PREV;
+  }
+  return BUTTON_NONE;
+}
+
 /* ---- the handshake --------------------------------------------------------------- */
 
 class PlayerShell : public QObject {
@@ -83,7 +97,7 @@ public:
   PlayerShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
     : QObject(0), view(v), sysui(ui), timer(0), ticks(0),
       changing(false), allowed(false), loaded(false),
-      frames(0), blank(0), described(0), beat(0), last()
+      frames(0), blank(0), described(0), beat(0), told_keys(0), pressed(0), last()
   {
   }
 
@@ -147,6 +161,22 @@ public:
     view->quickWindow()->update();
   }
 
+  /* everything sent to the window comes past here first */
+  bool eventFilter(QObject *, QEvent *e) override
+  {
+    int type = e->type();
+    if (type != QEvent::KeyPress && type != QEvent::KeyRelease) return false;
+    QKeyEvent *k = reinterpret_cast<QKeyEvent *>(e);
+    int key = k->key(), what = button(key);
+    if (told_keys < 60) { told_keys++; LOG("[view] key %x %s", key, type == QEvent::KeyPress ? "down" : "up"); }
+    if (!what) return false;
+    if (k->isAutoRepeat()) return true;
+    /* at times only the end of a press is told */
+    if (type == QEvent::KeyPress) { pressed = key; onButton(what); }
+    else { if (pressed != key) onButton(what); pressed = 0; }
+    return true;
+  }
+
   /* the QML is there: show the window if the unit already gave the app its place */
   void start()
   {
@@ -196,6 +226,16 @@ protected:
   }
 
 private:
+  void onButton(int what)
+  {
+    ui_player p;
+    player_tell(&p);
+    if (p.show == SHOW_NOTHING || player_stopping()) return;                  /* nothing is open: a button does not bring back what was stopped */
+    if (what == BUTTON_TOGGLE) player_toggle();
+    if (what == BUTTON_NEXT) player_next();
+    if (what == BUTTON_PREV) player_prev();
+  }
+
   void put(const char *name, const int v)
   {
     if (QObject *page = reinterpret_cast<QObject *>(view->rootObject())) page->setProperty(name, QVariant(v));
@@ -266,6 +306,7 @@ private:
   bool changing, allowed, loaded;
   unsigned frames, blank;
   int described, beat;                                 /* described: what the tile was given last. 0 nothing yet, 1 name and picture, 2 cleared */
+  int told_keys, pressed;                              /* pressed: the key whose press was told */
   SystemUI_LayoutInfo last;
 };
 
@@ -329,6 +370,7 @@ PlayerShell *shell_start(QQuickView *view)
   QIVIBuiltInSystemUI *sysui = load_ivi() ? new (ihu_alloc(1024)) QIVIBuiltInSystemUI() : 0;
   shell_meta.d.superdata = qobject_meta_import;
   PlayerShell *shell = new (ihu_alloc(sizeof(PlayerShell) + 64)) PlayerShell(view, sysui);
+  view->object()->installEventFilter(shell);
   link_signal(view->object(), "2frameSwapped()", shell, "1onFrame()", "frameSwapped");
   link_signal(view->object(), "2afterRendering()", shell, "1onDraw()", "afterRendering", Qt::DirectConnection);
   if (sysui) {

@@ -475,6 +475,10 @@ def on_call(_uc, at, _size, _):
     elif n.startswith("?startTimer"): timers[len(timers) + 1] = [arg(1), now + arg(1), arg(0)]; r = len(timers)
     elif n.startswith("?killTimer"): timers[arg(1)][1] = NEVER
     elif n.startswith("?timerId"): r = u32(arg(0))
+    elif n.startswith("?installEventFilter@QObject"): links["events"] = arg(1)
+    elif n.startswith("?type@QEvent"): r = u32(arg(0))
+    elif n.startswith("?key@QKeyEvent"): r = u32(arg(0) + 4)
+    elif n.startswith("?isAutoRepeat@QKeyEvent"): r = u32(arg(0) + 8)
     elif n.startswith("?update@"): updates += 1
     elif n.startswith("?exec@"): return pause("exec", NEVER)
     elif n == "?getWidgetAttribute@QIVIBuiltInSystemUI@@QBA?AUSystemUI_LayoutInfo@@XZ": w32(arg(1), *layout); r = arg(1)
@@ -600,6 +604,16 @@ def place(state):
 
 def tap_on(s, last=False): tap(*map(int, where(s, last)))
 def tap(x, y): emit("finger(int,int,int)", 0, x, y); advance(80); emit("finger(int,int,int)", 1, x, y); advance(40)
+def car_button(code, kinds=(6, 7), repeated=0):
+    """a button of the car, as the unit's Qt gives it to the window: 6 down, 7 up. What the app answers: 1, it was for us"""
+    shell, r = links["events"], 0
+    for kind in kinds: w32(SCRATCH + 192, kind, code, repeated); r = call(u32(u32(shell) + 4 * EVENT_FILTER), shell, 0, SCRATCH + 192) & 0xFF
+    advance(40); return r
+
+
+PLAY, PREV, NEXT = 0x01000086, 0x01000082, 0x01000083
+
+
 def tell_car(who, slot, *a): call(u32(u32(who) + 4 * slot), who, *a)
 
 
@@ -608,7 +622,7 @@ def the_log():
     return "".join(open(os.path.join(d, f), encoding="latin-1", newline="").read() for f in sorted(os.listdir(d)) if f.endswith(".log"))
 
 
-TIMER_EVENT, SCRATCH, all_threads, fails = 6, alloc(256), [], []
+EVENT_FILTER, TIMER_EVENT, SCRATCH, all_threads, fails = 5, 6, alloc(256), [], []
 
 
 def check(what, ok, detail=""):
@@ -665,6 +679,20 @@ def play_whole(times, first_ms, pcm):
     check("the decoder is given back", Decoder.log[-1] == ("freed", 1, 0), Decoder.log[-1])
 
 
+UPDATE_LIST = re.search(r"(?m)^UpdateList\s*=\s*([^\s;]*)", open(os.path.join(HERE, "app.conf"), encoding="utf-8").read())      # empty or gone: the app does not ask
+UPDATE_HOST = UPDATE_LIST and UPDATE_LIST[1] and UPDATE_LIST[1].split("//")[1].split("/")[0]
+
+
+def update_checked():
+    """at every start the app reads the update list once, signed in or not. Then what comes after is looked at without it"""
+    if not UPDATE_HOST: advance(10000); check("without a list nothing goes online at start", not Net.calls and not Net.permits, Net.calls); return
+    done = until(lambda: "[update]" in the_log(), 20000)
+    advance(10000)                                      # the network is given back after a quiet while
+    only = all(c[1] in ("https://%s:443/" % UPDATE_HOST, UPDATE_HOST) for c in Net.calls if c[0] in ("register", "name")) and Net.permits <= {(17, 53), (6, 443)}
+    check("at start the app goes online only for the update list", done and only, (Net.calls, Net.permits, the_log()[-600:]))
+    Net.calls.clear(); Net.permits.clear()
+
+
 def story_film():
     """clips as Jellyfin makes them; both places, pause"""
     times, first, pcm = clip("b.ts", make_clip.FILM); clip("a.ts", make_clip.PLAIN); open(os.path.join(STICK, "._a.ts"), "w").close()
@@ -673,7 +701,7 @@ def story_film():
     check("it asks for the full screen, and leaves OpenGL as it was", sees("Open in full screen") and not Gl.blend and Gl.mix == (7, 7, 7, 7), screen())
     tap_on("Full screen", True); check("the button for the full screen asks the unit for it", len(full_asked) == 1)
     tap(100, 600); check("a touch beside the button does nothing", len(full_asked) == 1 and not Decoder.log)
-    place(4); check("nothing goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
+    place(4); update_checked(); check("nothing else goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
     tap_on(CLIP); check("play: the first clip by name", until(lambda: len(Gl.shown) > 20, 9000) and "clip 1 of 2" in the_log(), the_log()[-1500:])
     l, t, _, _, r_, _, _, _, _, b = Gl.size[:10]
     check("the picture fills the width, in the middle", (round(l), round(r_)) == (10, 758) and abs((t + b) / 2 - 484) < 1 and abs((r_ - l) / (b - t) - 736 / 416) < .01, Gl.size)
@@ -683,6 +711,10 @@ def story_film():
     tap(*MIDDLE4); advance(300); n, w = len(Gl.shown), len(Car.writes); advance(2000)
     check("the second one pauses: picture and sound stand", Car.log[-1][0] == "close" and len(Gl.shown) <= n and len(Car.writes) == w, (Car.log, len(Gl.shown) - n))
     tap(*MIDDLE4); advance(600); check("and goes on", len(Gl.shown) > n + 8, len(Gl.shown) - n)
+    check("the car's play button is for the app, and pauses", car_button(PLAY) == 1); advance(300); n = len(Gl.shown); advance(1000); check("the picture stands", len(Gl.shown) == n, len(Gl.shown) - n)
+    car_button(PLAY, (6,), 1); advance(600); check("a button that is held does not count again", len(Gl.shown) == n, len(Gl.shown) - n)
+    car_button(PLAY, (7,)); advance(600); check("a press of which only the end is told counts, and it goes on", len(Gl.shown) > n + 8, len(Gl.shown) - n)
+    check("another key is not for the app", car_button(0x01000013) == 0)
     place(3); check("made small it goes on", Gl.size[0] > 8 and round(Gl.size[1]) == 499 and round(Gl.size[13]) == 896, Gl.size)
     n = len(full_asked); tap(8 + 748 - 44, 499 + 42); tap(8 + 748 - 44, 499 + 42); check("there is a button for the full screen over the film too", len(full_asked) > n)
     until(lambda: "to the end" in the_log() and Decoder.log[-1][0] == "freed", 15000); advance(1500)
@@ -780,10 +812,10 @@ def log_in():
 
 def story_server():
     """from the first start to a film, over plain http; tunnels; the login is kept"""
-    port = int(os.environ["JELLY"].rpartition(":")[2]); start(4); type_address("http://127.0.0.1:%d" % port)
+    port = int(os.environ["JELLY"].rpartition(":")[2]); start(4); update_checked(); type_address("http://127.0.0.1:%d" % port)
     check("typing alone goes nowhere", not Net.calls and not Net.permits)
     token = log_in()
-    check("leave was asked for names and this port only", Net.permits == {(17, 53), (6, port)}, Net.permits)
+    check("leave was asked for names and this port only", Net.permits - {(17, 53)} == {(6, port)}, Net.permits)      # names: the update check may have asked already
     check("and the server registered with the unit's network framework before the first connection", [c[0] for c in Net.calls][:4] == ["register", "control", "socket", "connect"] and Net.calls[0][1] == "http://127.0.0.1:%d/" % port, Net.calls[:4])
     advance(3000); check("posters have come: %d" % (len(Gl.tex) - 1), len(Gl.tex) > 6)
     items = api("GET", "/Items?recursive=true&includeItemTypes=Movie&sortBy=SortName", token=token)["Items"]; film = items[CPU == "A9"]        # each its own: they run at the same time
@@ -816,7 +848,10 @@ def story_server():
     n = len(Gl.shown); tap_on("Resumefrom"); check("with it on, it does", until(lambda: len(Gl.shown) > n + 40, 30000), the_log()[-900:])
     check("and the log says so: the setting", "[settings] video while driving is turned on" in the_log(), the_log()[-900:])
     check("and the film that starts", "[player] a film starts while driving" in the_log(), the_log()[-900:])
-    tap(40, 100); advance(2500); tell_car(Car.hu, 2, 0, 0)
+    tap(100, 200)                                        # the controls go after three seconds, and then the first touch only brings them back
+    n = the_log().count("[player] play:"); emit("finger(int,int,int)", 0, 40, 100); advance(80); emit("finger(int,int,int)", 1, 40, 100); car_button(PREV); advance(2500)
+    check("nor does one that comes while it is being closed", the_log().count("[player] play:") == n and Decoder.log[-1][0] == "freed", the_log()[-600:]); tell_car(Car.hu, 2, 0, 0)
+    n = the_log().count("[player] play:"); car_button(PLAY); advance(1500); check("a button does not bring back a film that was closed", the_log().count("[player] play:") == n, the_log()[-600:])
 
 
 def tls_front(names):
@@ -865,9 +900,15 @@ def story_tls():
         emit("finger(int,int,int)", 0, 400, 700); [(advance(16), emit("finger(int,int,int)", 2, 400, 700 - 25 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 500); advance(1200)
     tap_on("Första"); check("an album", until(lambda: sees("Track Ö 2"), 9000), screen()); advance(400); tap_on("Track Ö 2"); w = len(Car.writes)
     check("a song plays, without the video decoder", until(lambda: len(Car.writes) > w + 100, 20000) and not Decoder.log, the_log()[-900:])
+    at = lambda: re.findall(r"play: song, from (\d+) ms of \d+, number (\d) of 3", the_log())
+    car_button(NEXT); check("the car's next button: the next song", until(lambda: at()[-1] == ("0", "3"), 5000), at()); advance(1500)
+    n = len(at()); car_button(NEXT); advance(1000); check("there is none after the last one", len(at()) == n, at())
+    car_button(PREV); check("previous, when a song has just begun: the one before", until(lambda: at()[-1] == ("0", "2"), 5000), at()); advance(9000)
+    n = len(at()); car_button(PREV); check("and later: the same one from its beginning", until(lambda: len(at()) > n, 5000) and at()[-1] == ("0", "2"), at()); advance(1500)
+    sounds = the_log().count("[player] sound:"); w = len(Car.writes); car_button(PLAY); advance(300); w = len(Car.writes); advance(500); a = len(Car.writes) == w; car_button(PLAY); check("play and pause", a and until(lambda: len(Car.writes) > w + 20, 5000), len(Car.writes) - w)
     place(2); w = len(Car.writes); advance(3000); check("the app is left: it goes on", len(Car.writes) > w + 280, len(Car.writes) - w)
     tell_car(Car.hu, 2, 3, 1); w = len(Car.writes); advance(3000); check("the car drives: it goes on", len(Car.writes) > w + 280, len(Car.writes) - w)
-    check("the next song comes by itself", until(lambda: the_log().count("[player] sound:") >= 2, 60000), the_log()[-600:]); place(4); advance(300); check("and is on the screen", sees("Track Ö 3"), screen())
+    check("the next song comes by itself", until(lambda: the_log().count("[player] sound:") > sounds, 60000), the_log()[-600:]); place(4); advance(300); check("and is on the screen", sees("Track Ö 3"), screen())
     Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); w = len(Car.writes); advance(500); check("another source takes the sound: silent", len(Car.writes) == w and sees("another source"), screen())
 
 

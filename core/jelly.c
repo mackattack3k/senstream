@@ -2,14 +2,15 @@
 #include "jelly.h"
 
 /* ---- settings ---- */
-settings g_set = { "", "", "", "", "", 1, 1, 0, 0, 1, 0, 0 };
+settings g_set = { "", "", "", "", "", 1, 1, 0, 0, 1, 0, 0, 1, "" };
 const language LANGS[LANG_COUNT] = { { "", "", "" }, { "Swedish", "swe", "sv" }, { "English", "eng", "en" }, { "Norwegian", "nor", "nob" }, { "Danish", "dan", "da" },
   { "Finnish", "fin", "fi" }, { "German", "ger", "deu" }, { "French", "fre", "fra" }, { "Spanish", "spa", "es" }, { "Italian", "ita", "it" } };
 static const struct { const char *name; char *to; int cap; } texts[] = { { "address", g_set.address, sizeof g_set.address }, { "token", g_set.token, sizeof g_set.token },
-  { "user", g_set.user, sizeof g_set.user }, { "name", g_set.name, sizeof g_set.name }, { "device", g_set.device, sizeof g_set.device } };
+  { "user", g_set.user, sizeof g_set.user }, { "name", g_set.name, sizeof g_set.name }, { "device", g_set.device, sizeof g_set.device },
+  { "skip_update", g_set.skip_update, sizeof g_set.skip_update } };
 static const struct { const char *name; int *to, from, most; } numbers[] = { { "check_certificate", &g_set.check, 0, 1 },
   { "quality", &g_set.quality, 0, 2 }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
-  { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 } };
+  { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 }, { "update_check", &g_set.update_check, 0, 1 } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 login g_others[OTHERS];
 int g_other_count;

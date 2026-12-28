@@ -72,7 +72,9 @@ void player_clip(void);                                /* the next test clip on 
 void player_toggle(void);
 void player_seek(u32 ms);
 void player_next(void);
+void player_prev(void);                                /* the beginning again, or the one before when it has only just begun */
 void player_stop(void);
+int player_stopping(void);                             /* 1: player_stop was called, and the reader has not ended it yet */
 void player_hidden(void);                              /* the app has left the screen */
 void player_beat(void);                                /* fifty times a second */
 u32 player_ms(void);                                   /* the time in the stream whose picture is due */

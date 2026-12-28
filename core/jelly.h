@@ -14,6 +14,8 @@ typedef struct {
   int autoplay;                                        /* the next episode by itself */
   int delay;                                           /* ms that the pictures are held back, for speakers that lag */
   int drive_video;                                     /* 1: films also while driving. Dangerous; not kept, so off at every start */
+  int update_check;                                    /* 1: look for a newer version, and say so */
+  char skip_update[16];                                /* the newer version that "Skip this version" was pressed for */
 } settings;
 extern settings g_set;
 /* the other people signed in on this unit; g_set has the one using it now */
