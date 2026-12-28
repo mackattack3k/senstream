@@ -32,7 +32,7 @@ def program():
     tc.imports("coredll", [os.path.join(SDK, "spec", "coredll.spec"), os.path.join(HERE, "ihu", "coredll_auto.spec")])
     tc.cxx_imports("qt", os.path.join(SRC, "qt.imports"))
     # -Wframe-larger-than: the unit hands out a stack page by page, see touch_stack in src/log.c. mp3.c needs more and runs on a thread that has done that
-    flags = tc.cflags + ["-ffile-prefix-map=%s=." % HERE, "-I", os.path.join(HERE, "ihu", "libc"), '-DAPP_VERSION="%s"' % CONF["VersionName"], "-Wall", "-Wextra", "-I", os.path.join(BR, "inc")]
+    flags = tc.cflags + ["-ffile-prefix-map=%s=." % HERE, "-I", os.path.join(HERE, "ihu", "libc"), '-DAPP_VERSION="%s"' % CONF["VersionName"], '-DAPP_ID="%s"' % CONF["PackageID"], '-DUPDATE_LIST="%s"' % CONF.get("UpdateList", ""), "-Wall", "-Wextra", "-I", os.path.join(BR, "inc")]
     os.makedirs(os.path.join(out, "br"), exist_ok=True)
     jobs = [(tc.cc + tc.cflags + BR_FLAGS + ["-I", os.path.join(HERE, "ihu", "libc"), "-I", os.path.join(BR, "inc"), "-I", os.path.join(BR, "src")], f, os.path.join(out, "br", os.path.splitext(os.path.basename(f))[0] + ".o"))
             for f in sorted(glob.glob(os.path.join(BR, "src", "**", "*.c"), recursive=True))]

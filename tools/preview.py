@@ -37,7 +37,7 @@ if not os.path.exists(OUT + "/libbearssl.a"):
     subprocess.check_call(["ar", "rcs", OUT + "/libbearssl.a"] + glob.glob(OUT + "/bearssl/*.o"))
 LIB = OUT + "/libpreview%d.dylib" % os.getpid()
 subprocess.check_call(["cc", "-O2", "-g", "-Wall", "-Wextra", "-Wno-unused-function", '-DAPP_VERSION="preview"', "-dynamiclib", "-o", LIB, "-I", B + "/inc"]
-                      + [os.path.join(HERE, f) for f in ("core/util.c", "core/json.c", "core/http.c", "core/jelly.c", "core/draw.c", "core/browse.c", "core/art.c", "tools/host_os.c")] + [OUT + "/libbearssl.a"])
+                      + [os.path.join(HERE, f) for f in ("core/util.c", "core/json.c", "core/http.c", "core/jelly.c", "core/draw.c", "core/browse.c", "core/art.c", "core/update.c", "tools/host_os.c")] + [OUT + "/libbearssl.a"])
 if not os.path.exists(CLIP): subprocess.check_call([sys.executable, os.path.join(HERE, "tools", "make-clip.py"), os.path.dirname(CLIP)])
 film = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", "3", "-i", CLIP, "-frames:v", "1", "-pix_fmt", "nv12", "-f", "rawvideo", "-"])
 lib, gl = C.CDLL(LIB),  C.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")

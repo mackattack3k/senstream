@@ -4,6 +4,7 @@
 #include "unit.h"
 #include "../core/browse.h"
 #include "../core/art.h"
+#include "../core/update.h"
 
 void permit_start();                                 /* permit.cpp, on the window's thread */
 void permit_beat();
