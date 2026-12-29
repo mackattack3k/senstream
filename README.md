@@ -30,7 +30,8 @@ From the preview on a Mac (`tools/preview.py`), which runs the same screens as t
 You need a Sensus **IHU 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
 over the internet. HTTPS on port 443 works best ([Internet](#internet)).
 
-**Through Homebrew:** in the car, open Homebrew, then **Repositories**, **Add repository**, and type `mackattack3k/senstream@homebrew`.
+**Through Homebrew:** in the car, open Homebrew, then **Repositories**, **Discover**, and add Senstream. If it is not listed there, choose
+**Add repository** instead and type `mackattack3k/senstream@homebrew`.
 Senstream is then on the **Apps** tab: tap **Install**. New releases come as an **Update** there.
 
 **From a USB stick:**
@@ -121,6 +122,9 @@ tests each one. Pull requests leave the version in `app.conf` alone.
 After each merge, a pull request `chore: release X.Y.Z` is opened or updated (`tools/release.py`): `feat` raises the minor number, `fix` and
 `perf` the patch. Its checks publish the car file as a release candidate, `vX.Y.Z-rc.N`, to try first. When it is merged, the package that
 was tested is published under Releases, with a checksum.
+
+The release is then added to `spappstore.json`, the list that Homebrew reads: at once on the branch `homebrew`, and on `main`, where
+Discover looks, by a pull request `chore: Senstream X.Y.Z in the Homebrew list on main`. Merge that one too.
 
 ## Credits
 

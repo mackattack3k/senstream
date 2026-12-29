@@ -1,5 +1,6 @@
 # Every pull request and every push to main is built and tested. Only the release pull request (release-pr.yml) raises the version in app.conf:
-# its checks publish a release candidate, and when it is merged the push to main becomes the release.
+# its checks publish a release candidate, and when it is merged the push to main becomes the release. The release then goes into the list
+# Homebrew reads (spappstore.json): on the branch homebrew at once, on main by a pull request.
 name: build
 on:
   pull_request:
@@ -143,3 +144,43 @@ jobs:
             --summary "Films, shows and music from your own Jellyfin server. Films play while parked." --ihu 3.2
           for i in 1 2 3 4 5 6; do tool check . && break; [ "$i" = 6 ] && exit 1; sleep 20; done # the release's file may take a moment to be served
           git add -A && git commit -qm "Senstream ${TAG#v} in the Homebrew list" && git push -q origin homebrew
+  homebrew-main:
+    needs: homebrew # the list there is checked, and the release's file is served
+    if: vars.RELEASE_APP_CLIENT_ID != '' # a fork without the app has only its branch homebrew
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {} # all of it is done as the app, see release-pr.yml
+    concurrency:
+      group: homebrew-main # the newest release wins
+      cancel-in-progress: true
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # as it is now, also when this runs again later
+          token: ${{ steps.app.outputs.token }}
+      - name: Open or update the pull request that brings the list to main
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+        run: | # Homebrew's Discover reads the list on main only
+          git fetch -q --depth 1 origin homebrew
+          git show FETCH_HEAD:spappstore.json > spappstore.json
+          git add spappstore.json
+          if git diff --cached --quiet; then echo "main has this list already"; exit 0; fi
+          title="chore: Senstream $(jq -r '.apps[0].version' spappstore.json) in the Homebrew list on main"
+          git config user.name "$BOT"
+          git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
+          git switch -qC homebrew-main
+          git commit -qm "$title"
+          git push -qf origin homebrew-main
+          body="The release is out. Merging this shows it to those who found Senstream through Discover in Homebrew. The file is the one on the branch \`homebrew\`."
+          n=$(gh pr list --head homebrew-main --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          if [ -n "$n" ]; then gh pr edit "$n" --title "$title" --body "$body"
+          else gh pr create --base main --head homebrew-main --title "$title" --body "$body"; fi
