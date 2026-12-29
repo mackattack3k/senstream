@@ -2,7 +2,7 @@
 #include "jelly.h"
 
 /* ---- settings ---- */
-settings g_set = { "", "", "", "", "", 1, QUALITY_AUTO, 0, 0, 1, 0, 0, 1, "", 1 };
+settings g_set = { "", "", "", "", "", 1, QUALITY_AUTO, 0, 0, 1, 0, 0, 1, "", 1, BACKING_VIDEO };
 const language LANGS[LANG_COUNT] = { { "", "", "" }, { "Swedish", "swe", "sv" }, { "English", "eng", "en" }, { "Norwegian", "nor", "nob" }, { "Danish", "dan", "da" },
   { "Finnish", "fin", "fi" }, { "German", "ger", "deu" }, { "French", "fre", "fra" }, { "Spanish", "spa", "es" }, { "Italian", "ita", "it" } };
 static const struct { const char *name; char *to; int cap; } texts[] = { { "address", g_set.address, sizeof g_set.address }, { "token", g_set.token, sizeof g_set.token },
@@ -11,7 +11,7 @@ static const struct { const char *name; char *to; int cap; } texts[] = { { "addr
 static const struct { const char *name; int *to, from, most; } numbers[] = { { "check_certificate", &g_set.check, 0, 1 },
   { "quality", &g_set.quality, 0, QUALITY_AUTO }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
   { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 }, { "update_check", &g_set.update_check, 0, 1 },
-  { "display", &g_set.display, 0, 1 } };
+  { "display", &g_set.display, 0, 1 }, { "pause_when_backing", &g_set.backing, BACKING_NONE, BACKING_ALL } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 login g_others[OTHERS];
 int g_other_count;

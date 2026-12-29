@@ -157,8 +157,8 @@ static int open_item(const item *i, const row *r, int index)
 }
 static void set(int which, int by)
 {
-  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video, &g_set.update_check, &g_set.display };
-  static const int count[] = { 2, QUALITY_AUTO + 1, LANG_COUNT, LANG_COUNT, 2, 0, 2, 2, 2 };
+  int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video, &g_set.update_check, &g_set.display, &g_set.backing };
+  static const int count[] = { 2, QUALITY_AUTO + 1, LANG_COUNT, LANG_COUNT, 2, 0, 2, 2, 2, 3 };
   if (which == 5) { int d = *v[5] + 25 * by; if (d >= -300 && d <= 500) *v[5] = d; }
   else *v[which] = (*v[which] + by + count[which]) % count[which];
   settings_save(); settings_tell();
@@ -586,6 +586,8 @@ static void show_settings(float top, float bottom)
   y = set_row(4, y, "Play next episode automatically", "", g_set.autoplay);
   fmt(t, sizeof t, "%d ms", g_set.delay);
   y = set_row(5, y, "Video Delay", t, 3);
+  static const char *const backing[] = { "None", "Video", "All" };
+  y = set_row(9, y, "Pause when backing", backing[g_set.backing], 2);
   y = set_row(8, y, "Show on driver display", "", g_set.display);
   y = set_row(0, y, "Validate certificate", "", g_set.check);
   if (str_find(g_set.address, "http://") == 0) { int n = d_lines(SMALL, px + EDGE, y + 34, "This connection is not secure. Others on the network may be able to read your password.", pw - 2 * EDGE, 28, 3, RED, 1, 1); y += 18 + 28 * (float)n; }

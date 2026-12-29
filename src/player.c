@@ -429,6 +429,22 @@ static int step_down(void)
   return down;
 }
 
+/* the reversing camera is up: what plays behind it waits, and goes on by itself, unless play or pause was pressed meanwhile */
+static void backing(void)
+{
+  static int seen, ours;                               /* the car_covered that was dealt with; 1: the pause is from here */
+  int c = car_covered;
+  if (ours && player_state != PLAYER_PAUSED) ours = 0;
+  if (c && c != seen && player_state == PLAYER_PLAYING) {
+    seen = c;
+    if (g_set.backing != BACKING_ALL && (g_set.backing == BACKING_NONE || !film())) return;
+    player_toggle();
+    text = "Paused while backing.";
+    ours = 1;
+  }
+  if (!c && ours) { ours = 0; if (silent || sound_ours()) player_toggle(); }      /* another source may have taken the sound */
+}
+
 void player_beat(void)
 {
   static const char *said = "";
@@ -436,6 +452,7 @@ void player_beat(void)
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
   if (held_back() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
+  backing();
   if (player_state != PLAYER_PLAYING) { dry = 0; return; }
   if (sound_state == SOUND_REFUSED && !silent) {
     if (film()) { to_silence("no sound: the ticks are the clock now"); sound_play(0); text = "No sound. The car is not allowing audio right now."; }
