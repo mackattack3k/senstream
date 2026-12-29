@@ -73,7 +73,7 @@ static DWORD show(void *unused)
   static playing now, want;
   static char have[200], path[340];                    /* the picture we have: where it is from, and the file */
   void *dim = 0;
-  int left = 0, was_ours = 0, turn = 0, need = 0, need_who = 0, asked = 0;      /* left: how often it is still to be sent */
+  int left = 0, was_ours = 0, turn = 0, need = 0, need_who = 0, asked = 0, again = 0, have_who = 0;      /* left: how often it is still to be sent; again: another song with the same cover began while that was asked for */
   u32 at = 0, wait = 0, since = 0;
   (void)unused;
   for (;; Sleep(200)) {
@@ -83,20 +83,24 @@ static DWORD show(void *unused)
     was_ours = ours;
     if (!ours) continue;                               /* it shows the other source */
     look(&now);
+    if (who != have_who) { have[0] = 0; have_who = who; }      /* another server may have another picture there */
     if (memcmp(&now, &want, sizeof now)) {
-      if (!str_eq(now.cover, want.cover) || !asked) { drop = 1; need = now.cover[0] && !str_eq(now.cover, have); need_who = who; }      /* one that did not come is asked for again with the next song */
+      if (!str_eq(now.cover, want.cover) || !asked) { drop = 1; need = now.cover[0] && !str_eq(now.cover, have); need_who = who; again = 0; }      /* one that did not come is asked for again with the next song */
+      else again = 1;
       want = now; left = 2; since = t;                 /* the car drops an update while it is busy with the last one, and says nothing: so each goes twice */
       if (wait > 700) wait = 700;
+      if (!want.any) wait = 0;                         /* the app may be closing */
     }
     if (!dim && want.any && !(dim = reach())) return 0;
     if (asked && !__atomic_load_n(&fetching, __ATOMIC_ACQUIRE)) {
       asked = 0;
-      if (fetched && !drop) {
+      if (fetched && !drop && ask_who == who) {
         turn ^= 1;                                     /* another name each time: the display may keep a picture by its name */
         str_copy(have, sizeof have, ask_for); fmt(path, sizeof path, "%S%s", g_data, ask_name);
         left = 2;
         if (wait > 700) wait = 700;
-      }
+      } else if (again && !drop) { need = 1; need_who = who; }
+      again = 0;
     }
     if (need && !asked && player_state != PLAYER_LOADING) {      /* what plays comes first */
       str_copy(ask_for, sizeof ask_for, want.cover); fmt(ask_name, sizeof ask_name, "cover%d.png", turn ^ 1); ask_who = need_who;

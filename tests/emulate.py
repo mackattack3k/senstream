@@ -1082,7 +1082,11 @@ def story_display():
         for _ in range(8): emit("finger(int,int,int)", 0, 400, 400); [(advance(16), emit("finger(int,int,int)", 2, 400, 400 + 40 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 720); advance(600)
     to_top(); scroll_to("Första"); tap_on("Första"); until(lambda: sees("Track Ö 2"), 9000); advance(400); Front.broken = True; k, n = len(told), len(Front.asked); tap_on("Track Ö 1")
     check("a cover that does not come: the text alone, and it is asked for once", until(lambda: since(k, song("Ö", 1)), 30000) and not advance(9000) and not since(k, song("Ö", 1), True) and len(Front.asked) == n + 1, (brief(k), len(Front.asked) - n))
-    Front.broken = False; k = len(told); car_button(NEXT); check("the next song of the album gets it", until(lambda: since(k, song("Ö", 2), True), 9000), brief(k))
+    Front.held = True; k, n = len(told), len(Front.asked); car_button(NEXT); until(lambda: len(Front.asked) > n, 9000); car_button(NEXT); until(lambda: since(k, song("Ö", 3)), 9000)
+    Front.held = False; time.sleep(1); advance(9000); check("one that fails after the next song began is asked for once more, for that song", len(Front.asked) == n + 2 and since(k, song("Ö", 3)), (brief(k), len(Front.asked) - n))
+    Front.broken = False; k = len(told); car_button(PREV)
+    if not until(lambda: since(k, song("Ö", 2)), 3000): car_button(PREV)
+    check("the next song of the album gets it", until(lambda: since(k, song("Ö", 2), True), 9000), brief(k))
     tap(40, 100); advance(800); tap(40, 100); advance(1200); to_top()
     tap_on("Seeall"); until(lambda: sees("Sista"), 9000); advance(400); tap_on("Sista"); until(lambda: sees("Play"), 9000); advance(400); k = len(told); tap_on("Play")
     film = ["Senstream", "", "", "Sista Färjan (2019)"]; check("a film: its title and poster", until(lambda: since(k, film, True), 30000) and told[-1].size == (133, 200) and ids[film[3]] in Front.asked[-1], brief(k))
@@ -1091,7 +1095,7 @@ def story_display():
     if not sees("Play"): tap(150, 520); until(lambda: sees("Play"), 9000); advance(400)
     k = len(told); tap_on("Play"); check("an episode: the series, its own title, and the poster of the series", until(lambda: told[k:] and told[-1].picture, 30000) and told[-1].lines[:3] == ["Senstream", "Paper Planets", ""] and told[-1].lines[3].startswith("Paper Planets S01E0") and told[-1].size == (133, 200) and ids["Paper Planets"] in Front.asked[-1], brief(k))
     said = the_log(); check("no title, server or token in the log", not [w for w in ("Paper", "Sista", "Track", "127.0.0.1", "Token", open(os.path.join(DATA, "settings.txt")).read().split("token=")[1].split()[0]) if w in said])
-    print("---- the app closes"); advance(1000); k = len(told); run(gui, 0); advance(590); check("it is cleared before the app is gone", since(k, NOTHING), brief(k))      # main() waits 600 ms
+    print("---- the app closes"); advance(1000); k = len(told); car_button(NEXT); check("another one begins just before", until(lambda: len(told) > k, 9000)); k = len(told); run(gui, 0); advance(590); check("it is cleared before the app is gone", since(k, NOTHING), brief(k))      # main() waits 600 ms
 
 
 globals()["story_" + STORY]()

@@ -145,9 +145,11 @@ static void read_item(item *i, jv o)
     json_str(json_key(o, "SeriesName"), i->of, sizeof i->of);
     fmt(i->sub, sizeof i->sub, "S%d E%d  %s", i->season, i->number, series);
   } else if (i->type == T_SONG || i->type == T_ALBUM) {
-    json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
+    jv a = { 0, 0 };
+    if (i->type == T_ALBUM) json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
+    if (!i->sub[0] && json_next(json_key(o, "Artists"), &a)) json_str(a, i->sub, sizeof i->sub);
+    if (!i->sub[0]) json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
     json_str(json_key(o, "Album"), i->of, sizeof i->of);
-    if (!i->sub[0]) { jv a = { 0, 0 }; if (json_next(json_key(o, "Artists"), &a)) json_str(a, i->sub, sizeof i->sub); }
   } else if (year) fmt(i->sub, sizeof i->sub, "%d", year);
 }
 
