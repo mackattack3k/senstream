@@ -247,6 +247,7 @@ static int act(const spot *s)
   case H_USERS: users_open = 1; page_since = now; break;
   case H_USER: case H_ADD_USER: case H_CANCEL_ADD:     /* the pages and pictures were someone else's */
     users_open = settings_open = player_open = 0; close_pages(); art_forget();
+    spot_count = 0;                                    /* and what is still on the screen cannot be pressed any more */
     if (s->id == H_ADD_USER) { typing_login = other_server = 0; str_copy(address, sizeof address, g_set.address); jelly_add(); }
     else jelly_switch(s->id == H_USER ? s->a : g_other_count - 1);
     return UI_STOP;
@@ -841,8 +842,8 @@ int ui_frame(u32 ticks, rect *film)
   int state = drawn_login = login_state, in = state == LOGIN_IN;
   update_drawn = update_ready;
   if (player_open) show_player(film);
+  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }      /* before the setup: Connect would sign out the one who is coming back */
   else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }
-  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }
   else {
     if (!depth) { typing_login = other_server = 0; open_page(FILL_HOME, 0); }
     if (home_next && !home_next->busy && !finger.on) {      /* a newer home page takes the place of the old one, where that was */

@@ -250,7 +250,11 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_USERS, -1, -1); run_ms(100); check("the name at the top leads to the users", users_open && find_spot(H_ADD_USER, -1, -1) && !find_spot(H_USER, -1, -1));
   tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
   check("Add User leads to the setup, with a way back", login_state == LOGIN_NONE && g_other_count == 1 && !g_set.token[0] && find_spot(H_CONNECT, -1, -1) && find_spot(H_CANCEL_ADD, -1, -1));
-  tap(H_CANCEL_ADD, -1, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  login_switching = 1; run_ms(50); check("nothing of the setup can be pressed while the users change", !find_spot(H_CONNECT, -1, -1) && !find_spot(H_CANCEL_ADD, -1, -1)); login_switching = 0; run_ms(50);
+  spot off = *find_spot(H_CANCEL_ADD, -1, -1), con = *find_spot(H_CONNECT, -1, -1);      /* Connect at once, before a new picture is drawn */
+  does(ui_touch(0, (int)off.x + 20, (int)off.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)off.x + 20, (int)off.y + 20, t0));
+  does(ui_touch(0, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(300);
+  until(settled, 5000); until(filled, 20000); run_ms(250);
   check("Cancel leads back to the one before", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && !g_other_count && top()->fill == FILL_HOME && !top()->error[0]);
   tap(H_USERS, -1, -1); run_ms(100); tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
   tap(H_CONNECT, -1, -1); until(has_code, 20000); run_ms(50); tap(H_USE_PASSWORD, -1, -1); run_ms(50);
