@@ -1,10 +1,11 @@
 /* camera.c - does the car have something of its own on the screen, the reversing camera for one? The app is not told: it stays shown behind it.
- * Two signs, both as Android Auto+ (aaayd) has them in src/wheel.c and src/graph30.c, seen by it in one car, an IHU 3.0. On a 3.2: NOT SEEN YET.
+ * Two signs, both as Android Auto+ (aaayd) has them in src/wheel.c and src/graph30.c, seen by it in one car, an IHU 3.0, and here in one with a 3.2.
  *
  *   1. HMIManager calls notifyApplicationScreenStatus of the car's own AndroidAuto.exe, whether a phone is connected or not: 0 or 1, something
- *      covers the screen (half a second before the camera), 2 to 4, nothing does. After the camera there is often no word at all.
+ *      covers the screen (half a second before the camera), 2 to 4, nothing does. After the camera a 3.0 often has no word at all.
  *      The calls to a program lie in a named memory that keeps the last one until the next. We only read it.
- *   2. The display has another mode while the camera is up. */
+ *   2. The display has another mode while the camera is up. On the 3.2 it was back up to 5 s before the camera had gone, when driving forward
+ *      after R; the 4 came just then. So the word is waited for, and the mode alone counts only after half a minute, or if no word began it. */
 #include "unit.h"
 #include "../core/jelly.h"
 #define PROGRAMS 40
@@ -84,7 +85,7 @@ static void covers(int on, const char *why)
 static DWORD camera_thread(void *unused)
 {
   const volatile u32 *info = 0, *call = 0;
-  int id = -1, told = 0, home = -1, mode = -1, went = 0, over = 0;      /* home: the mode without anything of the car's; went: it has left that; over: the car says that nothing covers */
+  int id = -1, told = 0, home = -1, mode = -1, went = 0, over = 0, said = 0;      /* home: the mode without anything of the car's; went: it has left that; over: the car says that nothing covers; said: a word began it */
   u32 word = NO_WORD, before = NO_WORD, looked = 0, checked = GetTickCount() - 2000, since = 0, back = 0;
   (void)unused;
   HANDLE core = dll_load("coredll.dll");
@@ -111,7 +112,7 @@ static DWORD camera_thread(void *unused)
       if (w == before && w != word) {
         word = w;
         if (w != NO_WORD) LOG("[camera] the car says %u about the screen", w);
-        if (w <= 1) { over = went = 0; back = 0; since = t; covers(1, "it says so"); }
+        if (w <= 1) { over = went = 0; said = 1; back = 0; since = t; covers(1, "it says so"); }
         else if (w <= 4) over = 1;
       }
       before = w;
@@ -121,14 +122,15 @@ static DWORD camera_thread(void *unused)
       looked = t;
       if (m != mode) { LOG("[camera] the display's mode is %d, it was %d", m, mode); mode = m; }
       if (home < 0) home = m;
-      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = 0; since = t; covers(1, "the display's mode"); } }
+      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = said = 0; since = t; covers(1, "the display's mode"); } }
     }
     if (!busy) {                                       /* a word may have no end: nothing of it is left for the next film */
       if (car_covered) covers(0, "nothing plays");
       home = mode = -1; went = over = 0;
     } else if (car_covered) {
       if (mode != home) back = 0; else if (!back) back = t | 1;
-      if (went ? back && (int)(t - back) >= 500 : over && t - since >= 1000) { covers(0, went ? "the display is back in its mode" : "the car says so"); went = over = 0; }
+      const char *why = back && over && t - since >= 1000 ? "the car says so" : back && went && (int)(t - back) >= (said ? 30000 : 500) ? "the display is back in its mode" : 0;
+      if (why) { covers(0, why); went = over = 0; }
     }
     Sleep(busy && call ? 2 : 50);                      /* the next call can follow within milliseconds, and nothing keeps the one before it */
   }
