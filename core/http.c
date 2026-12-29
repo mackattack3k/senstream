@@ -288,13 +288,17 @@ int http_read(http *h, u8 *p, u32 n, u32 ms)
   if (h->how == ENDED || !h->open) return h->how == ENDED && h->open ? 0 : -1;
   if (h->how == CHUNKS && !h->left) {
     char l[64];
-    if (h->in_at == h->in_n) {                         /* only here may it take as long as it wants */
-      int r = raw_read(h, h->in, sizeof h->in, ms);
-      if (r == -2) return -2;
-      if (r <= 0) { http_close(h); return -1; }
-      h->in_at = 0; h->in_n = (u32)r;
+    for (;;) {
+      if (h->in_at == h->in_n) {                       /* only here may it take as long as it wants */
+        int r = raw_read(h, h->in, sizeof h->in, ms);
+        if (r == -2) return -2;
+        if (r <= 0) { http_close(h); return -1; }
+        h->in_at = 0; h->in_n = (u32)r;
+      }
+      if (h->first_chunk) break;
+      if (line(h, l, sizeof l)) { http_close(h); return -1; }
+      h->first_chunk = 1;                              /* the end of the one before is read, and the next may be long in coming */
     }
-    if (!h->first_chunk && line(h, l, sizeof l)) { http_close(h); return -1; }
     h->first_chunk = 0;
     if (line(h, l, sizeof l) < 1) { http_close(h); return -1; }
     for (int i = 0; l[i] && i < 8; i++) { int c = l[i] | 32, d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (d < 0) break; h->left = h->left * 16 + (u32)d; }

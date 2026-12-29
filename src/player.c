@@ -1,6 +1,6 @@
 /* player.c - plays what the pages ask for: a film or a song from Jellyfin, or a test clip from a USB stick, \UH*\Senstream\*.ts.
  *
- *   [fetch thread]: server or file -> 4 MB, which a car needs: there are tunnels
+ *   [fetch thread]: server or file -> 14 MB, which a car needs: there are tunnels
  *   [reader thread]: -> ts.c -> video.c
  *                         `--> mp3.c -> sound.c, whose clock tells which picture is due */
 #include "unit.h"
@@ -28,6 +28,7 @@ static volatile u32 cur_from, origin;                  /* the film's time at whi
 static char session[36];
 static int who;                                        /* the login it began under: jelly_who */
 static volatile int started;
+static volatile u32 since;                             /* the tick when it began to play, after a start, a seek or a pause */
 
 /* ---- the time ---- */
 static u32 stream_ms(void)
@@ -50,9 +51,11 @@ static void to_silence(const char *why)
 }
 
 /* ---- fetching ---- */
-#define PIPE (4u << 20)
+#define PIPE (14u << 20)                               /* over a minute at 1.5 Mbps */
 static u8 *pipe;
-static volatile u32 pipe_in, pipe_out;
+static u32 pipe_size;                                  /* PIPE, or less where the unit does not give that much */
+static volatile u32 pipe_in, pipe_out;                 /* counted in bytes, round past 4 GB in a long film */
+static u32 in_at, out_at;                              /* where in the pipe that is */
 static volatile int fetching, quit;
 static volatile int pipe_end;                          /* 1: that was all, 2: broken off */
 static wchar_t path[420];
@@ -60,10 +63,11 @@ static wchar_t path[420];
 static void pour(const u8 *p, u32 k)
 {
   while (k && !quit) {
-    u32 room = PIPE - (pipe_in - pipe_out), at = pipe_in % PIPE, m = k < room ? k : room;
+    u32 room = pipe_size - (pipe_in - pipe_out), m = k < room ? k : room;
     if (!m) { Sleep(20); continue; }
-    if (m > PIPE - at) m = PIPE - at;
-    copy_fast(pipe + at, p, m);
+    if (m > pipe_size - in_at) m = pipe_size - in_at;
+    copy_fast(pipe + in_at, p, m);
+    in_at = (in_at + m) % pipe_size;
     __atomic_store_n(&pipe_in, pipe_in + m, __ATOMIC_RELEASE);
     p += m; k -= m;
   }
@@ -78,7 +82,7 @@ static int fetch_film(http *h)                         /* gives pipe_end */
   server s;
   if (!jelly_login(&s, auth, sizeof auth)) return 2;
   if (!jelly_stream(h, &cur, cur_from, session, where, sizeof where)) { str_copy(trouble, sizeof trouble, http_error(h)); return 2; }
-  int status = http_ask(h, &s, "GET", where, auth, 0), r;
+  int status = http_ask(h, &s, "GET", where, auth, 0), r = 0;
   if (status == 500 && cur.pick_subs >= 0 && str_find(where, "subtitleStreamIndex=") >= 0) {      /* its ffmpeg may not draw subtitles (no libass): without them, then */
     LOG("[player] the server cannot give it with subtitles drawn in; without them");
     http_close(h);
@@ -93,7 +97,12 @@ static int fetch_film(http *h)                         /* gives pipe_end */
     http_close(h);
     return 2;
   }
-  while ((r = http_read(h, piece, sizeof piece, 25000)) > 0 && !quit) pour(piece, (u32)r);
+  /* a connection that is silent (-2) is given up after 25 s, but not while there is still something to play: it may come back */
+  for (u32 heard = GetTickCount(); !quit; ) {
+    r = http_read(h, piece, sizeof piece, 1000);
+    if (r > 0) { pour(piece, (u32)r); heard = GetTickCount(); }
+    else if (r != -2 || (GetTickCount() - heard >= 25000 && pipe_in == __atomic_load_n(&pipe_out, __ATOMIC_ACQUIRE))) break;
+  }
   http_close(h);                                       /* what has not been read is not wanted any more */
   if (r < 0 && !quit) { LOG("[player] the connection is lost: %d", r); str_copy(trouble, sizeof trouble, "The connection to the server was lost."); }
   return r ? 2 : 1;
@@ -140,6 +149,7 @@ static void ready_yet(int stuck)
   if (!have_audio) to_silence("there is no sound in it"); else if (!silent) sound_play(1);
   if (text != NO_SUBS) text = "";                      /* that one stays its while */
   base_tick = GetTickCount();
+  if (!started) since = base_tick;
   player_state = PLAYER_PLAYING;
   if (!started) { started = 1; tell_server(REPORT_START); }
 }
@@ -219,22 +229,27 @@ static int play(void)
   have_video = have_audio = whole = silent = started = 0; base_ms = last_ms = origin = 0;
   for (u32 t = GetTickCount(); sound_state != SOUND_IDLE && GetTickCount() - t < 1000; ) Sleep(10);      /* the last one's end */
   sound_flush();
-  if (!pipe && !(pipe = ihu_alloc(PIPE))) { text = "Not enough memory to play this."; return WENT_NOTHING; }
+  if (!pipe) {
+    for (pipe_size = PIPE; !(pipe = ihu_alloc(pipe_size)) && pipe_size > 4u << 20; ) pipe_size /= 2;
+    if (!pipe) { text = "Not enough memory to play this."; return WENT_NOTHING; }
+    if (pipe_size < PIPE) LOG("[player] the unit gives only %u kB to fetch ahead into, not %u", pipe_size >> 10, PIPE >> 10);
+  }
   os_random(r, sizeof r);
   for (int i = 0; i < 16; i++) fmt(session + 2 * i, 3, "%02x", (u32)r[i]);
   who = jelly_who();
-  pipe_in = pipe_out = 0; pipe_end = 0; quit = 0;
+  pipe_in = pipe_out = in_at = out_at = 0; pipe_end = 0; quit = 0;
   tell_at = GetTickCount(); tell_got = 0;
   __atomic_store_n(&fetching, 1, __ATOMIC_RELEASE);
   ts_start(&demux, video, audio, on_video, on_audio, 0);
   mp3_start(on_sound, 0);
   while (!halt) {
     int end = pipe_end;                                /* before looking whether there is more */
-    u32 k = __atomic_load_n(&pipe_in, __ATOMIC_ACQUIRE) - pipe_out, at = pipe_out % PIPE;
+    u32 k = __atomic_load_n(&pipe_in, __ATOMIC_ACQUIRE) - pipe_out;
     if (!k) { if (end) break; ready_yet(0); Sleep(10); continue; }
     if (k > sizeof piece) k = sizeof piece;
-    if (k > PIPE - at) k = PIPE - at;
-    copy_fast(piece, pipe + at, k);
+    if (k > pipe_size - out_at) k = pipe_size - out_at;
+    copy_fast(piece, pipe + out_at, k);
+    out_at = (out_at + k) % pipe_size;
     __atomic_store_n(&pipe_out, pipe_out + k, __ATOMIC_RELEASE);
     total += k;
     if (!song) ts_push(&demux, piece, k); else if (first) mp3_push(piece, k, 0); else mp3_more(piece, k);
@@ -375,7 +390,7 @@ void player_toggle(void)
   else if (player_state == PLAYER_PAUSED) {
     LOG("[player] goes on");
     text = "";
-    base_tick = GetTickCount();
+    base_tick = since = GetTickCount();
     if (!silent) sound_play(1);
     player_state = PLAYER_PLAYING;
   } else if (player_state == PLAYER_IDLE) {
@@ -397,6 +412,23 @@ void player_stop(void)
 int player_stopping(void) { return halt && !begin && player_state != PLAYER_IDLE; }
 void player_hidden(void) { if (film()) player_stop(); }      /* music goes on; the decoder is the car's too and is not kept while nobody looks */
 
+/* it has run dry. With the quality on Automatic a film that does so twice within three minutes goes on from there at the lower step; 1: it does.
+ * What runs out within ten seconds of a start, a seek or a pause does not count: little was ready then */
+static int step_down(void)
+{
+  int down = 0;
+  u32 t = GetTickCount();
+  os_lock(LOCK_PLAY);
+  item *i = &list[list_at];
+  if (g_set.quality == QUALITY_AUTO && !clip_mode && film() && !i->lower && !halt && str_eq(i->id, cur.id) && t - since >= 10000) {
+    down = i->dry && t - i->dry <= 180000;
+    if (down) { LOG("[player] ran dry twice within %u s: automatic quality goes down to 700 kbps", (t - i->dry) / 1000); i->lower = 1; list_from = film_ms(); go(); }
+    i->dry = t | 1;
+  }
+  os_unlock(LOCK_PLAY);
+  return down;
+}
+
 void player_beat(void)
 {
   static const char *said = "";
@@ -414,9 +446,11 @@ void player_beat(void)
   /* the stream does not keep up: wait until there is more of it */
   if (silent || whole || !have_audio || sound_state != SOUND_ON || sound_waiting()) { dry = 0; return; }
   if (!dry) dry = GetTickCount() | 1;
-  if (GetTickCount() - dry < 250) return;
+  if ((int)(GetTickCount() - dry) < 250) return;       /* signed: with its | 1 it may be a ms ahead */
   LOG("[player] nothing left to play, waiting for more");
-  dry = 0; loading = GetTickCount(); wanted_sound = 2000;
+  dry = 0;
+  if (step_down()) return;
+  loading = GetTickCount(); wanted_sound = 2000;
   player_state = PLAYER_LOADING;
   sound_play(0);
 }
