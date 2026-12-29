@@ -156,8 +156,8 @@ static void story(const char *server_, const char *name, const char *pass)
   for (int n = 0; n < 10; n++) { tap(H_ALL, films, 0); if (depth != 2) { check("See all opens, every time", 0); break; } until(filled, 20000); run_ms(250); tap(H_BACK, -1, -1); if (depth != 1) { check("back, every time", 0); break; } run_ms(250); if (n == 9) check("See all and back, ten times", 1); }
   swipe(400, 400, 400, 900); run_ms(16); int d0 = depth; run_ms(1500); tap(H_ALL, films, 0); check("also after a swipe against the end", depth == d0 + 1); until(filled, 20000); run_ms(250);
   check("all films", top()->r[0].count == 8);
-  check("the button to go back is big on a page", big_back(150, 76));
-  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and in the small place", big_back(150, 60)); ui_place(10, 56, 748, 856, 0); run_ms(50);
+  check("the button to go back is big on a page", big_back(160, 76));
+  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and in the small place", big_back(160, 60)); ui_place(10, 56, 748, 856, 0); run_ms(50);
   /* played: on a film the other tests do not use; the first one has a place to resume from */
   int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
   tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);
@@ -168,8 +168,8 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
-  run_ms(200); check("the button to go back is big over a film", big_back(150, 100));
-  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and over a film in the small place", big_back(150, 100)); ui_place(10, 56, 748, 856, 0); run_ms(50);
+  run_ms(200); check("the button to go back is big over a film", big_back(160, 110));
+  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and over a film in the small place", big_back(160, 110)); ui_place(10, 56, 748, 856, 0); run_ms(50);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
   tap(H_LATER, -1, -1); check("+30 s", fake.at == 30000); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); check("not before the beginning", fake.at == 0);
   fake.at = fake.length - 5000; run_ms(30); u32 end = fake.at; tap(H_LATER, -1, -1); check("not past the end", fake.at == end);
