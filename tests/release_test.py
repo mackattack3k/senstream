@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """tools/release.py: which version the titles merged since the last release give, and the notes of the release pull request.
+And spappstore.json, the list Homebrew's Discover page reads on main.
 
     .venv/bin/python tests/release_test.py"""
 import os
@@ -54,5 +55,16 @@ with tempfile.TemporaryDirectory() as d:
     titles = release.git("log", "--first-parent", "--format=%s", release.last_release() + "..HEAD").splitlines()
     check("after a release only what came since counts", titles == ["fix: b (#12)"], titles)
     release.HERE = here
+
+import json, re                                           # what Homebrew needs to show us and to take the download
+try: apps = json.load(open(os.path.join(release.HERE, "spappstore.json"), encoding="utf-8"))
+except OSError as e: apps = {"error": str(e)}
+check("spappstore.json is on main and may be found", apps.get("format") == 1 and apps.get("discoverable", True) is True and apps.get("apps"), apps)
+conf = release.manifest.read_conf(os.path.join(release.HERE, "app.conf"))
+for a in apps.get("apps", []):
+    check("%s %s in it names the file of that release" % (a["name"], a["version"]), a["url"].startswith("https://") and a["url"].endswith("/releases/download/v%s/%s_v%s.vbf" % (a["version"], a["name"], a["version"]))
+          and a["size"] > 0 and re.fullmatch("[0-9a-f]{64}", a["sha256"]), a)
+    if a["id"] == conf["PackageID"]: check("and is not newer than app.conf", a["versionCode"] <= int(conf["Version"]), a["versionCode"])
+check("the README has the word Homebrew searches for", "spappstore" in open(os.path.join(release.HERE, "README.md"), encoding="utf-8").read())
 
 sys.exit(1 if fails else 0)

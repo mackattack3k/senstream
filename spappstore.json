@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "Senstream",
+  "discoverable": true,
+  "apps": [
+    {
+      "id": "0x000000E8",
+      "name": "Senstream",
+      "version": "0.3.0",
+      "versionCode": 3,
+      "summary": "Films, shows and music from your own Jellyfin server. Films play while parked.",
+      "author": "mackattack3k",
+      "url": "https://github.com/mackattack3k/senstream/releases/download/v0.3.0/Senstream_v0.3.0.vbf",
+      "size": 895580,
+      "sha256": "afda4f75ecfbd4090f89c20d46481ddadec27363c28e894da6cedf10f4fb8486",
+      "ihu": [
+        "3.2"
+      ]
+    }
+  ]
+}
