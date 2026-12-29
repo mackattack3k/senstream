@@ -247,6 +247,7 @@ static int act(const spot *s)
   case H_USERS: users_open = 1; page_since = now; break;
   case H_USER: case H_ADD_USER: case H_CANCEL_ADD:     /* the pages and pictures were someone else's */
     users_open = settings_open = player_open = 0; close_pages(); art_forget();
+    spot_count = 0;                                    /* and what is still on the screen cannot be pressed any more */
     if (s->id == H_ADD_USER) { typing_login = other_server = 0; str_copy(address, sizeof address, g_set.address); jelly_add(); }
     else jelly_switch(s->id == H_USER ? s->a : g_other_count - 1);
     return UI_STOP;
