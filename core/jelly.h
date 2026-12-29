@@ -16,6 +16,7 @@ typedef struct {
   int drive_video;                                     /* 1: films also while driving. Dangerous; not kept, so off at every start */
   int update_check;                                    /* 1: look for a newer version, and say so */
   char skip_update[16];                                /* the newer version that "Skip this version" was pressed for */
+  int display;                                         /* 1: what plays is told to the driver display */
 } settings;
 extern settings g_set;
 /* the other people signed in on this unit; g_set has the one using it now */
@@ -39,6 +40,7 @@ typedef struct {
   int type, playable, played, number, season;
   u32 length, at;                                      /* ms; at: how far it has been seen */
   int pick_sound, pick_subs;                           /* 0: as the settings say. Else the stream's Index + 1; pick_subs -1: none */
+  char of[100];                                        /* a song's album, an episode's series */
 } item;
 enum { SHAPE_TALL, SHAPE_SQUARE, SHAPE_WIDE, SHAPE_LIST };
 typedef struct {

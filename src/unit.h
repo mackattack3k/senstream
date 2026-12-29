@@ -57,6 +57,10 @@ u32 sound_waiting(void);                               /* ms */
 u32 sound_ms(void);                                    /* the time in the stream that is heard now */
 enum { SOUND_IDLE, SOUND_ASKING, SOUND_ON, SOUND_REFUSED, SOUND_TAKEN };
 extern volatile int sound_state;
+int sound_ours(void);                                  /* 1: the car's sound is this app's, also while it is paused */
+
+/* ---- dim.c: what plays, on the driver display ---- */
+void dim_start(void);
 
 /* ---- os.c, firewall.c, permit.cpp: the way to the internet ---- */
 void os_start(void);
