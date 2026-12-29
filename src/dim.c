@@ -84,7 +84,7 @@ static DWORD show(void *unused)
     if (!ours) continue;                               /* it shows the other source */
     look(&now);
     if (memcmp(&now, &want, sizeof now)) {
-      if (!str_eq(now.cover, want.cover)) { drop = 1; need = now.cover[0] && !str_eq(now.cover, have); need_who = who; }
+      if (!str_eq(now.cover, want.cover) || !asked) { drop = 1; need = now.cover[0] && !str_eq(now.cover, have); need_who = who; }      /* one that did not come is asked for again with the next song */
       want = now; left = 2; since = t;                 /* the car drops an update while it is busy with the last one, and says nothing: so each goes twice */
       if (wait > 700) wait = 700;
     }

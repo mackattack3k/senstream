@@ -936,11 +936,11 @@ def story_tls():
     Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); w = len(Car.writes); advance(500); check("another source takes the sound: silent", len(Car.writes) == w and sees("another source"), screen())
 
 
-class Front: port, held, asked = 0, False, []         # asked: the requests for the driver display's pictures
+class Front: port, held, broken, asked = 0, False, False, []         # asked: the requests for the driver display's pictures
 
 
 def cover_front():
-    """in front of the test server: it can hold back the pictures for the driver display"""
+    """in front of the test server: it can hold back or refuse the pictures for the driver display"""
     listen = socket.socket(); listen.bind(("127.0.0.1", 0)); listen.listen(20); Front.port = listen.getsockname()[1]; host, port = os.environ["JELLY"].split("//")[1].split(":")
 
     def one(c):
@@ -952,6 +952,7 @@ def cover_front():
                 head += x
             if b"format=Png" in head: Front.asked.append(head.decode())
             while b"format=Png" in head and Front.held: time.sleep(.01)
+            if b"format=Png" in head and Front.broken: c.close(); return
             s = socket.create_connection((host, int(port))); s.sendall(head)
         except OSError: return
         threading.Thread(target=pump, args=(c, s), daemon=True).start(); pump(s, c)
@@ -994,7 +995,12 @@ def story_display():
     check("the pictures do not pile up", [f for f in sorted(os.listdir(DATA)) if f.startswith("cover")] == ["cover0.png", "cover1.png"], os.listdir(DATA))
 
     print("---- a film, an episode"); tap(40, 100); advance(800); tap(40, 100); advance(1200)
-    for _ in range(8): emit("finger(int,int,int)", 0, 400, 400); [(advance(16), emit("finger(int,int,int)", 2, 400, 400 + 40 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 720); advance(600)
+    def to_top():
+        for _ in range(8): emit("finger(int,int,int)", 0, 400, 400); [(advance(16), emit("finger(int,int,int)", 2, 400, 400 + 40 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 720); advance(600)
+    to_top(); scroll_to("Första"); tap_on("Första"); until(lambda: sees("Track Ö 2"), 9000); advance(400); Front.broken = True; k, n = len(told), len(Front.asked); tap_on("Track Ö 1")
+    check("a cover that does not come: the text alone, and it is asked for once", until(lambda: since(k, song("Ö", 1)), 30000) and not advance(9000) and not since(k, song("Ö", 1), True) and len(Front.asked) == n + 1, (brief(k), len(Front.asked) - n))
+    Front.broken = False; k = len(told); car_button(NEXT); check("the next song of the album gets it", until(lambda: since(k, song("Ö", 2), True), 9000), brief(k))
+    tap(40, 100); advance(800); tap(40, 100); advance(1200); to_top()
     tap_on("Seeall"); until(lambda: sees("Sista"), 9000); advance(400); tap_on("Sista"); until(lambda: sees("Play"), 9000); advance(400); k = len(told); tap_on("Play")
     film = ["Senstream", "", "", "Sista Färjan (2019)"]; check("a film: its title and poster", until(lambda: since(k, film, True), 30000) and told[-1].size == (133, 200) and ids[film[3]] in Front.asked[-1], brief(k))
     k = len(told); tap(100, 200); advance(300); tap(40, 100); advance(6000); check("closed: cleared, twice", [(y.lines, y.picture) for y in told[k:]][-2:] == [(NOTHING, None)] * 2 and len(since(k, NOTHING)) == 2, brief(k))
