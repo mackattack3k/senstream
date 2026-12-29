@@ -473,6 +473,16 @@ void player_tell(ui_player *p)                         /* for the screen */
   os_unlock(LOCK_PLAY);
 }
 
+int player_item(item *i)                               /* what is loading, playing or paused, for the driver display, from any thread. 0: nothing, or it is being stopped */
+{
+  os_lock(LOCK_PLAY);
+  int any = player_state != PLAYER_IDLE && (begin || !halt);
+  if (any && !clip_mode) *i = list[list_at];
+  if (any && clip_mode) { memset(i, 0, sizeof *i); str_copy(i->name, sizeof i->name, "Test clip"); i->type = T_OTHER; }
+  os_unlock(LOCK_PLAY);
+  return any;
+}
+
 void player_start(void)
 {
   wake = CreateEventW(0, 0, 0, 0);

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Runs build/pkg/Senstream.exe, the very file for the unit, in an ARM emulator, with real clips on a made-up USB stick.
 
-  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|server|tls>     one of the stories below; tests/run.py runs them all
-  server and tls need JELLY, JELLY_USER and JELLY_PASSWORD in the environment: a Jellyfin made for testing, see README
+  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|server|tls|display>     one of the stories below; tests/run.py runs them all
+  server, tls and display need JELLY, JELLY_USER and JELLY_PASSWORD in the environment: a Jellyfin made for testing, see README
   on the processor of an IHU 3.2; with CPU=A9 in the environment on that of a 3.0
-  needs: pip install unicorn; ffmpeg
+  needs: pip install unicorn pillow; ffmpeg
 
 From Android Auto+ (aaayd), tests/emulate.py. Windows CE, Qt, OpenGL ES, the decoder and the car are stand-ins written from what was read
 out of the unit's files. So this shows that the program does what it should with them, not that the unit behaves like them. Time is made
 up: work takes none, so nothing here says whether the unit is fast enough."""
 import array
+import collections
 import http.server
+import io
 import importlib.util
 import os
 import json
@@ -23,8 +25,10 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 
+from PIL import Image
 from unicorn import Uc, UcError, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB
 from unicorn.arm_const import *
 
@@ -216,7 +220,10 @@ layout = (0, 0, 0, 0, 0, 0, 0)
 born, pending, wave_done, mutexes, missing = [], [], [], {}, set()
 
 
-class Car: sound_free, listener, hu, log, opened, writes, end, told = True, 0, 0, [], 0, [], 0, 0
+Told = collections.namedtuple("Told", "at lines name size picture")      # what the driver display was told
+
+
+class Car: sound_free, listener, hu, log, opened, writes, end, told, display = True, 0, 0, [], 0, [], 0, 0, []
 Car.memory = NEVER                                     # the largest piece that the unit gives
 class Gl: calls, bound, unit, blend, tex, shown, shapes, mix, first, size, quads, base, textures = {}, {}, 0, False, {}, [], 0, None, None, None, [], 0, 10
 
@@ -533,6 +540,16 @@ def on_call(_uc, at, _size, _):
             Net.calls.append(("control", arg(1))); r = 1
             if arg(1) == 0: later(u32(u32(Net.cb) + 8), Net.cb, 0, 0, 0)
     elif n.startswith("?SetOnEventCallback"): Car.listener = arg(1); r = 1
+    elif n.startswith("?RequestSetNowPlayingInfo@QVICIFBuiltInDIM"):
+        assert current is not gui and not [1 for o in locks.values() if o and o[0] is current], "the driver display is called on the window's thread, or with a lock"
+        said = []
+        for i in range(1, 6):
+            p, k = u32(arg(i)), u32(arg(i) + 4); b = bytes(uc.mem_read(p, k)) if k else b""
+            assert not k or (k > 1 and b.find(0) == k - 1), "a length that does not count the 0 at the end: %r" % b
+            said.append(b[:-1].decode())
+        d = open(real(said[4]), "rb").read() if said[4] else None      # the car reads it now
+        assert d is None or 8 <= len(d) <= 153599
+        Car.display.append(Told(now, said[:4], said[4].rpartition("\\")[2], Image.open(io.BytesIO(d)).size if d else None, d)); r = 1
     elif n.startswith("?AddEventCallback@QVICIFHUInfo"): Car.hu = arg(1); r = 1
     elif n.startswith("?RequestAudioOutputE"):               # it asks the listener, on the same thread, before it returns
         uc.reg_write(R[0], Car.listener); uc.reg_write(R[1], int(Car.sound_free)); uc.reg_write(UC_ARM_REG_PC, u32(u32(Car.listener) + 16)); return
@@ -709,6 +726,7 @@ def story_film():
     place(4); update_checked(); check("nothing else goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
     tap_on(CLIP); check("play: the first clip by name", until(lambda: len(Gl.shown) > 20, 9000) and "clip 1 of 2" in the_log(), the_log()[-1500:])
     l, t, _, _, r_, _, _, _, _, b = Gl.size[:10]
+    check("the driver display has the clip, without the name of its file", Car.display and {(*x.lines, x.name) for x in Car.display} == {("Senstream", "", "", "Test clip", "")}, Car.display)
     check("the picture fills the width, in the middle", (round(l), round(r_)) == (10, 758) and abs((t + b) / 2 - 484) < 1 and abs((r_ - l) / (b - t) - 736 / 416) < .01, Gl.size)
     advance(3600); check("the buttons have gone", Gl.shapes == 0, Gl.shapes); n = Gl.calls["glDrawArrays"]; k = len(Gl.shown); advance(1000)
     check("only the picture is drawn then, at the pace of the screen: %d times, %d pictures" % (Gl.calls["glDrawArrays"] - n, len(Gl.shown) - k), 55 <= Gl.calls["glDrawArrays"] - n <= 62 and 24 <= len(Gl.shown) - k <= 26)
@@ -765,7 +783,7 @@ def story_taken():
 
 def story_broken():
     """no stick; the closed unexpectedly in the decoder; it does not open; then it does"""
-    open(os.path.join(DATA, "decoder.try"), "w").write("1")
+    open(os.path.join(DATA, "decoder.try"), "w").write("1"); missing.add("?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ")
     start(4); tap_on(CLIP); advance(300); check("after a run that ended there play only warns", sees("closed unexpectedly") and not Decoder.log, screen())
     tap(*MIDDLE4); advance(500); check("without a stick it says what is needed", sees("USB stick") and not Decoder.log, screen())
     clip("a.ts", make_clip.PLAIN); Car.memory = 3 << 20; tap(*MIDDLE4); advance(500); check("without memory for the smallest buffer it says so", sees("Not enough memory") and not Decoder.log, screen())
@@ -777,6 +795,7 @@ def story_broken():
     if sees(CLIP): tap_on(CLIP)
     else: tap(*MIDDLE4)
     check("the next time it works", until(lambda: len(Gl.shown) > n + 20, 9000), screen())
+    check("a unit without the driver display is left alone, and that is said once", not Car.display and the_log().count("[dim]") == 1 and "cannot be reached" in the_log(), the_log()[-900:])
 
 
 def story_leave():
@@ -927,7 +946,7 @@ def story_server():
     check("and is not in the log, nor the server or the user", not [w for w in (mine, "127.0.0.1", os.environ["JELLY_USER"], film["Name"], film["Id"]) if w in the_log()])
     tell_car(Car.hu, 2, 3, 1); advance(300); o = Decoder.log.count(("opened",)); tap_on("Resumefrom"); advance(1500)
     check("driving, a film does not start", Decoder.log.count(("opened",)) == o and sees("parked"), screen()); tap(40, 100); advance(500)
-    tap(710, 94); check("the settings have video while driving", until(lambda: sees("Allowvideo"), 5000), screen()); tap_on("Allowvideo"); advance(300); tap(40, 100); advance(500)
+    tap(710, 94); until(lambda: sees("Video Quality"), 5000); scroll_to("Allow video"); check("the settings have video while driving", until(lambda: sees("Allowvideo"), 5000), screen()); tap_on("Allowvideo"); advance(300); tap(40, 100); advance(500)
     n = len(Gl.shown); tap_on("Resumefrom"); check("with it on, it does", until(lambda: len(Gl.shown) > n + 40, 30000), the_log()[-900:])
     check("and the log says so: the setting", "[settings] video while driving is turned on" in the_log(), the_log()[-900:])
     check("and the film that starts", "[player] a film starts while driving" in the_log(), the_log()[-900:])
@@ -935,6 +954,25 @@ def story_server():
     n = the_log().count("[player] play:"); emit("finger(int,int,int)", 0, 40, 100); advance(80); emit("finger(int,int,int)", 1, 40, 100); car_button(PREV); advance(2500)
     check("nor does one that comes while it is being closed", the_log().count("[player] play:") == n and Decoder.log[-1][0] == "freed", the_log()[-600:]); tell_car(Car.hu, 2, 0, 0)
     n = the_log().count("[player] play:"); car_button(PLAY); advance(1500); check("a button does not bring back a film that was closed", the_log().count("[player] play:") == n, the_log()[-600:])
+
+
+def pump(a, b):
+    try:
+        while True:
+            x = a.recv(65536)
+            if not x: break
+            b.sendall(x)
+    except OSError: pass
+    for s in (a, b):
+        try: s.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+
+
+def scroll_to(s):
+    """down until it is in sight: home grows with what the server has"""
+    for _ in range(8):
+        if sees(s): break
+        emit("finger(int,int,int)", 0, 400, 700); [(advance(16), emit("finger(int,int,int)", 2, 400, 700 - 25 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 500); advance(1200)
 
 
 def tls_front(names):
@@ -946,17 +984,6 @@ def tls_front(names):
         sh("x509", "-req", "-in", n + ".csr", "-extfile", "ext", "-out", n + ".crt", *(["-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial"] if ca else ["-signkey", n + ".key"]), "-not_before", "20260101000000Z", "-not_after", "20330101000000Z")
     shutil.copy(d + "/ca.crt", os.path.join(UNIT, "HDD3", "Qt", "0x000000e8", "app", "content", "cacert.pem"))
     listen = socket.socket(); listen.bind(("127.0.0.1", 0)); listen.listen(20); use = [next(iter(names))]; host, port = os.environ["JELLY"].split("//")[1].split(":")
-
-    def pump(a, b):
-        try:
-            while True:
-                x = a.recv(65536)
-                if not x: break
-                b.sendall(x)
-        except OSError: pass
-        for s in (a, b):
-            try: s.shutdown(socket.SHUT_RDWR)
-            except OSError: pass
 
     def one(c):
         try:
@@ -978,10 +1005,7 @@ def story_tls():
     tap_on("Change Server"); advance(300); tap_on("Validate"); use[0] = "good"; advance(9000); log_in()
     check("port 443 as the unit knows it", ("register", "https://jelly.test:443/") in Net.calls and (6, 443) in Net.permits and "certificate checked" in the_log(), Net.calls[:5])
     print("       the handshake took", re.findall(r"after (\d+) ms, certificate", the_log())[:3], "ms of made-up time")
-    for _ in range(8):                                   # down until the album is in sight: home grows with what the server has
-        if sees("Första"): break
-        emit("finger(int,int,int)", 0, 400, 700); [(advance(16), emit("finger(int,int,int)", 2, 400, 700 - 25 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 500); advance(1200)
-    tap_on("Första"); check("an album", until(lambda: sees("Track Ö 2"), 9000), screen()); advance(400); tap_on("Track Ö 2"); w = len(Car.writes)
+    scroll_to("Första"); tap_on("Första"); check("an album", until(lambda: sees("Track Ö 2"), 9000), screen()); advance(400); tap_on("Track Ö 2"); w = len(Car.writes)
     check("a song plays, without the video decoder", until(lambda: len(Car.writes) > w + 100, 20000) and not Decoder.log, the_log()[-900:])
     at = lambda: re.findall(r"play: song, from (\d+) ms of \d+, number (\d) of 3", the_log())
     car_button(NEXT); check("the car's next button: the next song", until(lambda: at()[-1] == ("0", "3"), 5000), at()); advance(1500)
@@ -995,6 +1019,85 @@ def story_tls():
     Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); w = len(Car.writes); advance(500); check("another source takes the sound: silent", len(Car.writes) == w and sees("another source"), screen())
 
 
+class Front: port, held, broken, asked = 0, False, False, []         # asked: the requests for the driver display's pictures
+
+
+def cover_front():
+    """in front of the test server: it can hold back or refuse the pictures for the driver display"""
+    listen = socket.socket(); listen.bind(("127.0.0.1", 0)); listen.listen(20); Front.port = listen.getsockname()[1]; host, port = os.environ["JELLY"].split("//")[1].split(":")
+
+    def one(c):
+        try:
+            head = b""
+            while b"\r\n\r\n" not in head:
+                x = c.recv(65536)
+                if not x: c.close(); return
+                head += x
+            if b"format=Png" in head: Front.asked.append(head.decode())
+            while b"format=Png" in head and Front.held: time.sleep(.01)
+            if b"format=Png" in head and Front.broken: c.close(); return
+            s = socket.create_connection((host, int(port))); s.sendall(head)
+        except OSError: return
+        threading.Thread(target=pump, args=(c, s), daemon=True).start(); pump(s, c)
+
+    def accept():
+        while True: threading.Thread(target=one, args=(listen.accept()[0],), daemon=True).start()
+    threading.Thread(target=accept, daemon=True).start()
+
+
+def story_display():
+    """what plays, on the driver display: songs, a film, an episode; a slow server; another source; the setting; the end"""
+    cover_front(); start(4); update_checked(); type_address("http://127.0.0.1:%d" % Front.port); token = log_in(); told = Car.display; NOTHING = ["", "", "", ""]
+    ids = {i["Name"]: i["Id"] for i in api("GET", "/Items?recursive=true&includeItemTypes=MusicAlbum,Series,Movie", token=token)["Items"]}
+    song = lambda letter, n: ["Senstream", *(("Fjordband", "Första Snön") if letter == "Ö" else ("The Test Tones", "Sine of the Times")), "Track %s %d" % (letter, n)]
+    since = lambda k, lines, picture=None: [x for x in told[k:] if x.lines == lines and (picture is None or bool(x.picture) == picture)]
+    brief = lambda k=0: [x[:4] for x in told[k:]]
+    check("nothing is told before something plays", not told and "[dim]" not in the_log(), brief())
+    scroll_to("Första"); tap_on("Första"); until(lambda: sees("Track Ö 2"), 9000); advance(400); tap_on("Track Ö 1")
+    check("a song: artist, album, title and cover", until(lambda: since(0, song("Ö", 1), True), 30000) and told[-1].size == (200, 200), brief()); advance(9000)
+    x = since(0, song("Ö", 1), True); check("it goes twice, three seconds apart, and no more", len(x) == 2 and 2900 < x[1].at - x[0].at < 3500 and {tuple(y.lines) for y in told} == {tuple(song("Ö", 1))}, brief())
+    check("the cover is asked for once, with the login", len(Front.asked) == 1 and "/Items/%s/Images/Primary?" % ids["Första Snön"] in Front.asked[0] and "Token=" in Front.asked[0].partition("\r\n")[2] and "Token" not in Front.asked[0].partition("\r\n")[0], len(Front.asked))
+    k = len(told); car_button(NEXT); check("the next song", until(lambda: len(told) > k, 5000) and told[k].lines == song("Ö", 2) and told[k].picture == x[0].picture, brief(k))
+    Car.sound_free = False; tell_car(Car.listener, 6, 0); k = len(told); advance(9000)
+    check("another source has the sound: not even the second time is sent", len(told) == k, brief(k))
+    Car.sound_free = True; car_button(PLAY); advance(9000); check("the sound is back: told again, twice", [y.lines for y in told[k:]] == [song("Ö", 2)] * 2 and len(Front.asked) == 1, (brief(k), len(Front.asked)))
+    k = len(told); car_button(PLAY); advance(6000); check("a pause changes nothing", len(told) == k, brief(k)); car_button(PLAY); advance(500)
+
+    print("---- the setting"); tap(40, 100); advance(500); tap(40, 100); advance(1200)
+    tap(710, 94); until(lambda: sees("Show on driver display"), 5000); k = len(told); tap_on("Show on driver display"); advance(9000)
+    check("turned off: cleared, twice", [(y.lines, y.picture) for y in told[k:]] == [(NOTHING, None)] * 2, brief(k))
+    k = len(told); tap_on("Show on driver display"); check("turned on: there again, with the cover it already has", until(lambda: len(told) > k, 5000) and told[k].lines[1] == "Fjordband" and told[k].picture == x[0].picture and len(Front.asked) == 1, brief(k)); tap(40, 100); advance(800)
+
+    print("---- a slow server"); scroll_to("Road Trip"); tap_on("Road Trip"); until(lambda: sees("Track Å 1"), 9000); advance(400); k = len(told); tap_on("Track Ö 3"); until(lambda: since(k, song("Ö", 3)), 9000)
+    Front.held = True; k = len(told); car_button(NEXT); check("the text does not wait for the cover for long", until(lambda: since(k, song("Å", 1)), 9000) and len(Front.asked) == 2 and not since(k, song("Å", 1), True), (brief(k), len(Front.asked)))
+    k = len(told); car_button(NEXT); check("nor does the next song", until(lambda: since(k, song("Ö", 2)), 3000) and told[-1].picture == x[0].picture, brief(k))
+    Front.held = False; time.sleep(1); advance(4000); check("a cover that comes too late is not shown", all(y.picture == x[0].picture for y in since(k, song("Ö", 2))) and not since(k, song("Å", 1)), brief(k))
+    k = len(told); car_button(PREV)
+    if not until(lambda: since(k, song("Å", 1)), 3000): car_button(PREV)      # the song was past its beginning
+    check("asked for again it comes: another picture, under another name", until(lambda: since(k, song("Å", 1), True), 30000) and told[-1].picture != x[0].picture and told[-1].name != x[0].name, brief(k))
+    check("the pictures do not pile up", [f for f in sorted(os.listdir(DATA)) if f.startswith("cover")] == ["cover0.png", "cover1.png"], os.listdir(DATA))
+
+    print("---- a film, an episode"); tap(40, 100); advance(800); tap(40, 100); advance(1200)
+    def to_top():
+        for _ in range(8): emit("finger(int,int,int)", 0, 400, 400); [(advance(16), emit("finger(int,int,int)", 2, 400, 400 + 40 * i)) for i in range(1, 9)]; emit("finger(int,int,int)", 1, 400, 720); advance(600)
+    to_top(); scroll_to("Första"); tap_on("Första"); until(lambda: sees("Track Ö 2"), 9000); advance(400); Front.broken = True; k, n = len(told), len(Front.asked); tap_on("Track Ö 1")
+    check("a cover that does not come: the text alone, and it is asked for once", until(lambda: since(k, song("Ö", 1)), 30000) and not advance(9000) and not since(k, song("Ö", 1), True) and len(Front.asked) == n + 1, (brief(k), len(Front.asked) - n))
+    Front.held = True; k, n = len(told), len(Front.asked); car_button(NEXT); until(lambda: len(Front.asked) > n, 9000); car_button(NEXT); until(lambda: since(k, song("Ö", 3)), 9000)
+    Front.held = False; time.sleep(1); advance(9000); check("one that fails after the next song began is asked for once more, for that song", len(Front.asked) == n + 2 and since(k, song("Ö", 3)), (brief(k), len(Front.asked) - n))
+    Front.broken = False; k = len(told); car_button(PREV)
+    if not until(lambda: since(k, song("Ö", 2)), 3000): car_button(PREV)
+    check("the next song of the album gets it", until(lambda: since(k, song("Ö", 2), True), 9000), brief(k))
+    tap(40, 100); advance(800); tap(40, 100); advance(1200); to_top()
+    tap_on("Seeall"); until(lambda: sees("Sista"), 9000); advance(400); tap_on("Sista"); until(lambda: sees("Play"), 9000); advance(400); k = len(told); tap_on("Play")
+    film = ["Senstream", "", "", "Sista Färjan (2019)"]; check("a film: its title and poster", until(lambda: since(k, film, True), 30000) and told[-1].size == (133, 200) and ids[film[3]] in Front.asked[-1], brief(k))
+    k = len(told); tap(100, 200); advance(300); tap(40, 100); advance(6000); check("closed: cleared, twice", [(y.lines, y.picture) for y in told[k:]][-2:] == [(NOTHING, None)] * 2 and len(since(k, NOTHING)) == 2, brief(k))
+    tap(40, 100); advance(800); tap(40, 100); advance(1200); scroll_to("Paper"); tap_on("Paper"); advance(3000)
+    if not sees("Play"): tap(150, 520); until(lambda: sees("Play"), 9000); advance(400)
+    k = len(told); tap_on("Play"); check("an episode: the series, its own title, and the poster of the series", until(lambda: told[k:] and told[-1].picture, 30000) and told[-1].lines[:3] == ["Senstream", "Paper Planets", ""] and told[-1].lines[3].startswith("Paper Planets S01E0") and told[-1].size == (133, 200) and ids["Paper Planets"] in Front.asked[-1], brief(k))
+    said = the_log(); check("no title, server or token in the log", not [w for w in ("Paper", "Sista", "Track", "127.0.0.1", "Token", open(os.path.join(DATA, "settings.txt")).read().split("token=")[1].split()[0]) if w in said])
+    print("---- the app closes"); advance(1000); k = len(told); car_button(NEXT); check("another one begins just before", until(lambda: len(told) > k, 9000)); k = len(told); run(gui, 0); advance(590); check("it is cleared before the app is gone", since(k, NOTHING), brief(k))      # main() waits 600 ms
+
+
 globals()["story_" + STORY]()
 place(2); advance(800)
 check("nothing was written past the end of a block", not fences(), fences())
@@ -1003,6 +1106,6 @@ check("stacks: at most %d of %d kB in use on a thread" % max((u // 1024, r // 10
 log = the_log(); private = [w for w in ("a.ts", "b.ts") if w in log]
 check("no name of a film in the log", not private, private)
 errors = [l for l in log.splitlines() if "ERROR" in l]
-check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "server") else True, errors[:5])
+check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "server", "display") else True, errors[:5])
 open(os.path.join(OUT, "view.log"), "w").write(log)
 sys.exit("%s: %d FAILED" % (STORY, len(fails)) if fails else 0)

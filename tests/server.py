@@ -148,6 +148,7 @@ def fill(base, server):
         if i["Name"].startswith(("Midnight", "Rymdvarg")): ask("POST", "/UserItems/%s/UserData" % i["Id"], {"PlaybackPositionTicks": 20 * 10 ** 7})      # half seen: Continue Watching has a row. Not those that emulate.py plays
         if i["Name"].startswith("Sista"): ask("POST", "/UserFavoriteItems/" + i["Id"])      # starred: Favorites has a row
     songs = {i["Name"]: i["Id"] for i in ask("GET", "/Items?recursive=true&includeItemTypes=Audio")["Items"]}
+    d = ask("GET", "/Items/" + songs["Track Å 3"]); d["ArtistItems"] = [{"Name": "Gästen"}]; ask("POST", "/Items/" + d["Id"], d)      # one song on an album is by someone else
     me = ask("GET", "/Users/Me")["Id"]
     ask("POST", "/Playlists", {"Name": "Road Trip", "Ids": [songs[n] for n in ("Track Ö 3", "Track Å 1", "Track Ö 2")], "UserId": me, "MediaType": "Audio"})      # not in album order
     for i in ask("GET", "/Items?recursive=true&includeItemTypes=MusicAlbum")["Items"]:

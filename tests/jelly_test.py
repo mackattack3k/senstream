@@ -50,7 +50,7 @@ class Server(C.Structure): _fields_ = [("tls", C.c_int), ("port", C.c_int), ("ch
 
 class Item(C.Structure):
     _fields_ = [("id", C.c_char * 36), ("art", C.c_char * 36), ("tag", C.c_char * 36), ("wide", C.c_char * 36), ("series", C.c_char * 36), ("name", C.c_char * 100), ("sub", C.c_char * 72)] + \
-               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("lower", C.c_int), ("dry", C.c_uint)]
+               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("of", C.c_char * 100), ("lower", C.c_int), ("dry", C.c_uint)]
 
 
 class Row(C.Structure):
@@ -219,6 +219,8 @@ if "JELLY" in os.environ:
     check("starred things have rows of their own, after the libraries", list(rows)[-2:] == ["Favorites", "Favorite Music"] and names(rows["Favorites"]) == ["Sista Färjan (2019)"] and names(rows["Favorite Music"]) == ["Sine of the Times"] and rows["Favorite Music"].shape == 1, list(rows))
     check("shapes", (rows["Movies"].shape, rows["Music"].shape) == (0, 1)); check("every one has a picture", all(rows["Movies"].items[i].art for i in range(rows["Movies"].count)))
     lib_ = Item(); lib_.id = rows["Movies"].parent; g = page(1, lib_); check("the whole library", g.r[0].count == 8 == g.r[0].total, (g.r[0].count, g.r[0].total)); print("      ", names(g.r[0]))
+    al = page(3, rows["Favorite Music"].items[0]); subs = {al.r[0].items[i].name.decode(): al.r[0].items[i].sub.decode() for i in range(al.r[0].count)}
+    check("a song has its own artist, not the album's", subs == {"Track Å 1": "The Test Tones", "Track Å 2": "The Test Tones", "Track Å 3": "Gästen"} and rows["Favorite Music"].items[0].sub.decode() == "The Test Tones", subs)
     film = next(g.r[0].items[i] for i in range(8) if "Blå" in g.r[0].items[i].name.decode()); check("Swedish letters", film.name.decode().startswith("Blå Timmen")); m = page(4, film); check("a film's own page", m.loaded and m.about.length > 50000, m.error)
     series = rows["TV Shows"].items[0]; look = Item(); look.id = series.series or series.id; sp = page(2, look); check("a series has its season with episodes", sp.rows == 1 and sp.r[0].count in (3, 4), (sp.rows, sp.r[0].count)); print("      ", names(sp.r[0]), sp.r[0].items[0].sub.decode())
     al = page(3, rows["Music"].items[0]); check("an album has its 3 songs in order", al.r[0].count == 3 and al.r[0].items[0].playable == 2 and [al.r[0].items[i].number for i in range(3)] == [1, 2, 3], names(al.r[0]))

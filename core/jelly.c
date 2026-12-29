@@ -2,7 +2,7 @@
 #include "jelly.h"
 
 /* ---- settings ---- */
-settings g_set = { "", "", "", "", "", 1, QUALITY_AUTO, 0, 0, 1, 0, 0, 1, "" };
+settings g_set = { "", "", "", "", "", 1, QUALITY_AUTO, 0, 0, 1, 0, 0, 1, "", 1 };
 const language LANGS[LANG_COUNT] = { { "", "", "" }, { "Swedish", "swe", "sv" }, { "English", "eng", "en" }, { "Norwegian", "nor", "nob" }, { "Danish", "dan", "da" },
   { "Finnish", "fin", "fi" }, { "German", "ger", "deu" }, { "French", "fre", "fra" }, { "Spanish", "spa", "es" }, { "Italian", "ita", "it" } };
 static const struct { const char *name; char *to; int cap; } texts[] = { { "address", g_set.address, sizeof g_set.address }, { "token", g_set.token, sizeof g_set.token },
@@ -10,7 +10,8 @@ static const struct { const char *name; char *to; int cap; } texts[] = { { "addr
   { "skip_update", g_set.skip_update, sizeof g_set.skip_update } };
 static const struct { const char *name; int *to, from, most; } numbers[] = { { "check_certificate", &g_set.check, 0, 1 },
   { "quality", &g_set.quality, 0, QUALITY_AUTO }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
-  { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 }, { "update_check", &g_set.update_check, 0, 1 } };
+  { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 }, { "update_check", &g_set.update_check, 0, 1 },
+  { "display", &g_set.display, 0, 1 } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 login g_others[OTHERS];
 int g_other_count;
@@ -141,10 +142,14 @@ static void read_item(item *i, jv o)
   if (i->type == T_EPISODE) {
     char series[60];
     json_str(json_key(o, "SeriesName"), series, sizeof series);
+    json_str(json_key(o, "SeriesName"), i->of, sizeof i->of);
     fmt(i->sub, sizeof i->sub, "S%d E%d  %s", i->season, i->number, series);
   } else if (i->type == T_SONG || i->type == T_ALBUM) {
-    json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
-    if (!i->sub[0]) { jv a = { 0, 0 }; if (json_next(json_key(o, "Artists"), &a)) json_str(a, i->sub, sizeof i->sub); }
+    jv a = { 0, 0 };
+    if (i->type == T_ALBUM) json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
+    if (!i->sub[0] && json_next(json_key(o, "Artists"), &a)) json_str(a, i->sub, sizeof i->sub);
+    if (!i->sub[0]) json_str(json_key(o, "AlbumArtist"), i->sub, sizeof i->sub);
+    json_str(json_key(o, "Album"), i->of, sizeof i->of);
   } else if (year) fmt(i->sub, sizeof i->sub, "%d", year);
 }
 

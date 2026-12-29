@@ -68,6 +68,7 @@ extern "C" int ihu_main(void)
   sound_start();
   player_start();
   car_start();
+  dim_start();
   PlayerShell *shell = shell_start(view);
   wsprintfW(qdir, L"%sqml", dir);
   wsprintfW(path, L"%s\\main.qml", qdir);

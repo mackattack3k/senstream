@@ -9,7 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-jobs = [("core", None), ("assets", None), ("release", None)] + ([("jelly", None), ("ui", None)] if "JELLY" in os.environ else []) + [(s, c) for s in ("film", "plain", "silent", "taken", "broken", "leave", "dry") + (("server", "tls") if "JELLY" in os.environ else ()) for c in ("A15", "A9")]
+jobs = [("core", None), ("assets", None), ("release", None)] + ([("jelly", None), ("ui", None)] if "JELLY" in os.environ else []) + [(s, c) for s in ("film", "plain", "silent", "taken", "broken", "leave", "dry") + (("server", "tls", "display") if "JELLY" in os.environ else ()) for c in ("A15", "A9")]
 
 
 def one(j):

@@ -6,6 +6,7 @@ Senstream is under the GPL 3.0 (`LICENSE`), as it contains parts of Android Auto
 |---|---|---|
 | `src/video.c`, `src/sound.c`, `src/log.c`, `src/car.c`, `src/args.h`, `src/firewall.c`, `src/permit*`, `src/qt_min.h`, `src/qt.imports`, `core/util.*`, the picture in `core/draw.c`, `ihu/` but `ihu/openihu/`, `tests/emulate.py`, `tools/deploy-vbf.py`, `tools/lzss.c` | Android Auto+ (aaayd), changed and trimmed | GPL 3.0 |
 | `src/shell.cpp`, `src/main.cpp` | after the same parts of Android Auto+ and aaayd's other apps; the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | here GPL 3.0 |
+| `src/dim.c` | after `view/dim.c` of aaayd's [Plex app](https://github.com/aaayd/SPAppstore-Repo/blob/main/sources/Plex-1.0.0.zip), which has it from Android Auto+ | GPL 3.0 |
 | `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU) (X119) | MIT, see `ihu/openihu/LICENSE` |
 | `third_party/minimp3/` | [minimp3](https://github.com/lieff/minimp3) (lieff), unmodified | CC0 1.0 |
 | `third_party/bearssl/` | [BearSSL](https://www.bearssl.org/) (Thomas Pornin), as Android Auto+ has it | MIT, see `third_party/bearssl/LICENSE.txt` |

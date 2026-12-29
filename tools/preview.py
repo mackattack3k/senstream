@@ -51,7 +51,7 @@ luma, pairs = C.create_string_buffer(film[:W * H]), C.create_string_buffer(film[
 
 class Item(C.Structure):
     _fields_ = [("id", C.c_char * 36), ("art", C.c_char * 36), ("tag", C.c_char * 36), ("wide", C.c_char * 36), ("series", C.c_char * 36), ("name", C.c_char * 100), ("sub", C.c_char * 72)] + \
-               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("lower", C.c_int), ("dry", C.c_uint)]
+               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("of", C.c_char * 100), ("lower", C.c_int), ("dry", C.c_uint)]
 
 
 class Player(C.Structure): _fields_ = [("show", C.c_int), ("sound_only", C.c_int), ("next", C.c_int), ("at", C.c_uint), ("length", C.c_uint), ("now", Item), ("text", C.c_char_p), ("active", C.c_int)]

@@ -56,6 +56,7 @@ Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues
 - A playlist opens like an album and plays on in its own order. Both have Shuffle.
 - Search for films, shows, episodes, albums, artists and songs, in full screen.
 - Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.
+- The driver display shows what plays: a song with its artist, album and cover, a film or an episode with its poster. An 8-inch display leaves the pictures out. A setting turns it off.
 - Settings: video quality (Automatic begins at 1.5 Mbps and goes down to 700 kbps when the connection cannot keep up), sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
 - Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.

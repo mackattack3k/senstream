@@ -206,6 +206,7 @@ static DWORD sound_thread(void *unused)
   return 0;
 }
 
+int sound_ours(void) { return ours; }
 void sound_play(int on) { if (on) sound_state = SOUND_ASKING; wanted = on; SetEvent(wake); }
 void sound_start(void)
 {

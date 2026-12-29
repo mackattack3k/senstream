@@ -16,6 +16,7 @@ typedef struct {
   int drive_video;                                     /* 1: films also while driving. Dangerous; not kept, so off at every start */
   int update_check;                                    /* 1: look for a newer version, and say so */
   char skip_update[16];                                /* the newer version that "Skip this version" was pressed for */
+  int display;                                         /* 1: what plays is told to the driver display */
 } settings;
 #define QUALITY_AUTO 3                                 /* shown first, but stored last: 0 to 2 are in settings files already */
 extern settings g_set;
@@ -40,6 +41,7 @@ typedef struct {
   int type, playable, played, number, season;
   u32 length, at;                                      /* ms; at: how far it has been seen */
   int pick_sound, pick_subs;                           /* 0: as the settings say. Else the stream's Index + 1; pick_subs -1: none */
+  char of[100];                                        /* a song's album, an episode's series */
   int lower;                                           /* 1: Automatic has gone down a step for it */
   u32 dry;                                             /* the player's: the tick when it last ran dry, 0: not yet */
 } item;

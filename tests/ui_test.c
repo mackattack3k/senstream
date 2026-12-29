@@ -208,6 +208,11 @@ static void story(const char *server_, const char *name, const char *pass)
   for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500);
   check("video while driving is off at first", !g_set.drive_video); tap(H_SET, 6, -1); check("and can be turned on", g_set.drive_video == 1);
   file = (char *)os_load("settings.txt", &n); check("but is not kept, so a new start has it off", file && !strstr(file, "drive")); os_free(file);
+  check("the driver display is told what plays, unless it is turned off", g_set.display == 1); tap(H_SET, 8, -1);
+  file = (char *)os_load("settings.txt", &n); check("which is kept", !g_set.display && file && strstr(file, "\ndisplay=0"));
+  g_set.display = 1; settings_load(); check("and read at a new start", !g_set.display);
+  char *line = file ? strstr(file, "\ndisplay=0") : 0; if (line) *line = 0; g_set.display = 1; os_save("settings.txt", file, (u32)strlen(file)); settings_load(); os_free(file);
+  check("settings of an older version, without it, leave it on", line && g_set.display == 1); settings_save();
   tap(H_SET, 6, -1); check("and off again", !g_set.drive_video); tap(H_BACK, -1, -1);
   /* search */
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
