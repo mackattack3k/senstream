@@ -28,19 +28,20 @@ static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endors
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
   H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
   H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_NOTHING };
-typedef struct { short id; int a, b; float x, y, w, h; } spot;
+typedef struct { short id; int a, b; float x, y, w, h; int scrolls; } spot;      /* scrolls: it lies on a page that scrolls */
 static spot spots[260];
 static int spot_count;
 static spot pressed;
 static float press;                                    /* 0 to 1 */
 static rect view;                                      /* what is clipped to */
+static int on_page;                                    /* what is drawn now lies on a page that scrolls */
 
 static void clip_to(float x, float y, float w, float h) { rect r = { x, y, w, h }; view = r; d_clip(r); }
 static float hot(int id, int a, int b, float x, float y, float w, float h)
 {
   if (y < view.y) { h -= view.y - y; y = view.y; }
   if (y + h > view.y + view.h) h = view.y + view.h - y;
-  if (h > 8 && spot_count < (int)(sizeof spots / sizeof *spots)) { spot s = { (short)id, a, b, x, y, w, h }; spots[spot_count++] = s; }
+  if (h > 8 && spot_count < (int)(sizeof spots / sizeof *spots)) { spot s = { (short)id, a, b, x, y, w, h, on_page }; spots[spot_count++] = s; }
   return pressed.id == id && pressed.a == a && pressed.b == b ? press : 0;
 }
 static float to(float a, float b, float ms)            /* on its way from a to b */
@@ -57,7 +58,7 @@ static int band_count;
 static float page_most;                                /* how far the page can go */
 static float set_y, set_v;                             /* the settings' */
 static float *scroll_y = &set_y, *scroll_v = &set_v;
-static struct { int on, drag; float x, y, lx, ly; u32 t; row *r; float most; } finger;      /* drag 1: the page, 2: a row, 3: the bar */
+static struct { int on, drag; float x, y, lx, ly; u32 t; row *r; float most; } finger;      /* drag 1: the page, 2: a row, 3: the bar, 4: a key, 5: nothing, its press is done */
 static float bar_x, bar_w, bar_at = -1;                /* bar_at: where it is being pulled to, 0 to 1 */
 
 /* ---- the pages one has gone through ---- */
@@ -281,10 +282,15 @@ static int touch(int kind, float x, float y, u32 ticks)
       memset(&held, 0, sizeof held); held.key = pressed.a; held.t = ticks; held.at = -1; held.typed = (int)strlen(field_text(&cap)) > n;
       return r;
     }
+    if (pressed.id != H_NONE && pressed.id != H_BAR && !pressed.scrolls) {      /* so does a button that stays in place. On a page that scrolls it waits for the lift: a scroll may begin on it */
+      int r = act(&pressed);
+      finger.on = 1; finger.drag = 5;                  /* after act, which may forget the finger with a page: what comes next is under it, and is not touched until it lands again */
+      return r;
+    }
   }
   if (finger.drag == 4 && kind && held.open) held.at = y >= held.y - 60 && y < held.y + held.h && x >= held.x && x < held.x + held.w * (float)held.n ? (int)((x - held.x) / held.w) : -1;
   if (finger.drag == 4 && kind == 1) { if (held.open && held.at >= 0 && held.typed) { type(K_DELETE); type(held.alt[held.at]); } memset(&held, 0, sizeof held); }      /* the accent in place of the letter */
-  if (finger.drag == 4 && kind != 1) return UI_NOTHING;
+  if (finger.drag >= 4 && kind != 1) return UI_NOTHING;
   if (!finger.on) return UI_NOTHING;
   if (finger.drag == 3 && kind != 1 && bar_w > 0) { float k = (x - bar_x) / bar_w; bar_at = k < 0 ? 0 : k > 0.995f ? 0.995f : k; touched = ticks; return UI_NOTHING; }
   if (kind == 2) {
@@ -507,6 +513,7 @@ static void show_page(page *p, float top, float bottom)
   int grid = p->fill == FILL_GRID, usable = p->loaded || (grid && !p->busy);
   if (in < 1) moving = 1;
   clip_to(px, top, pw, bottom - top);
+  on_page = 1;
   scroll_y = &p->y; scroll_v = &p->v;
   static const page *most_of;                          /* page_most is of the page that was drawn last: another one is not held to it */
   if (most_of != p) { most_of = p; page_most = 1e9f; }
@@ -550,6 +557,7 @@ static void show_page(page *p, float top, float bottom)
     y += h + 54 + 26;
   }
   page_most = y + 20 - start - (bottom - top);
+  on_page = 0;
 }
 
 /* ---- settings ---- */
@@ -574,6 +582,7 @@ static void show_settings(float top, float bottom)
   static float most;
   char t[40], who[260];
   clip_to(px, top, pw, bottom - top);
+  on_page = 1;
   scroll_y = &set_y; scroll_v = &set_v;
   roll(&set_y, &set_v, most);
   float y = top - (float)(int)set_y, start = y;
@@ -598,6 +607,7 @@ static void show_settings(float top, float bottom)
   d_text(SMALL, px + EDGE, y + 10, "Senstream " APP_VERSION, 400, FAINT, 1);
   d_text(SMALL, px + EDGE, y + 38, UNOFFICIAL, pw - 2 * EDGE, FAINT, 1);
   most = y + 68 - start - (bottom - top);
+  on_page = 0;
 }
 
 /* ---- who uses it ---- */

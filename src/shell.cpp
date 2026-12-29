@@ -145,7 +145,8 @@ public:
     if (allowed && (player_state == PLAYER_PLAYING || ui_moving())) view->quickWindow()->update();
   }
 
-  /* finger(int kind, int x, int y) of main.qml: 0 down, 1 up, 2 moved */
+  /* finger(int kind, int x, int y) of main.qml: 0 down, 1 up, 2 moved. Most buttons act on down, the one for the full screen too: the
+   * unit may make the change while the finger is still there. That is why the window has to stay through it (onWill, applyLayout). */
   void onTouch(void **a)
   {
     if (!a || !a[1] || !a[2] || !a[3]) return;

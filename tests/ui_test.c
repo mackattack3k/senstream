@@ -43,7 +43,14 @@ static int does(int what)
   return what;
 }
 static spot *find_spot(int id, int a, int b) { for (int i = 0; i < spot_count; i++) if (spots[i].id == id && (a < 0 || spots[i].a == a) && (b < 0 || spots[i].b == b)) return &spots[i]; return 0; }
-static int tap_at(float x, float y) { int r = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60); if (staying && (pressed.id == H_LOGOUT || pressed.id == H_PLAYED)) pressed.id = H_NONE; r = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40); return r; }
+static int tap_at(float x, float y)                    /* gives what it did, as the finger landed or as it was lifted */
+{
+  int d = does(ui_touch(0, (int)x, (int)y, t0)); run_ms(60);
+  if (staying && (pressed.id == H_LOGOUT || pressed.id == H_PLAYED)) pressed.id = H_NONE;
+  int u = does(ui_touch(1, (int)x, (int)y, t0)); run_ms(40);
+  if (d && u) { printf("      one press did two things: %d, %d\n", d, u); fails++; }
+  return d ? d : u;
+}
 static int tap(int id, int a, int b)
 {
   spot *s = find_spot(id, a, b);
@@ -51,6 +58,10 @@ static int tap(int id, int a, int b)
   return tap_at(s->x + s->w / 2, s->y + s->h / 2);
 }
 static void swipe(float x0, float y0, float x1, float y1) { does(ui_touch(0, (int)x0, (int)y0, t0)); for (int i = 1; i <= 8; i++) { run_ms(16); does(ui_touch(2, (int)(x0 + (x1 - x0) * i / 8), (int)(y0 + (y1 - y0) * i / 8), t0)); } does(ui_touch(1, (int)x1, (int)y1, t0)); }
+static float fx, fy;                                   /* where the finger is */
+static int land(int id, int a, int b) { spot *s = find_spot(id, a, b); if (!s) { printf("      cannot be pressed: %d %d %d\n", id, a, b); fails++; return -1; } fx = s->x + s->w / 2; fy = s->y + s->h / 2; return does(ui_touch(0, (int)fx, (int)fy, t0)); }
+static int slide(float dx, float dy) { int r = 0; for (int i = 0; i < 8; i++) { run_ms(16); fx += dx / 8; fy += dy / 8; r |= does(ui_touch(2, (int)fx, (int)fy, t0)); } return r; }
+static int lift(void) { int r = does(ui_touch(1, (int)fx, (int)fy, t0)); run_ms(40); return r; }
 static int until(int (*f)(void), int ms) { for (int i = 0; i < ms / 10; i++) { frame(); if (f()) return 1; os_sleep(10); } return f(); }
 static int is_in(void) { return login_state == LOGIN_IN; }
 static int refused(void) { return login_state == LOGIN_FAILED; }
@@ -72,7 +83,8 @@ static void story(const char *server_, const char *name, const char *pass)
   int cap;
   ui_place(8, 499, 748, 397, 1); run_ms(50);
   check("in the small place there is only the way to the full screen", find_spot(H_FULL, -1, -1) && spot_count == 1);
-  check("full screen is asked for", tap(H_FULL, -1, -1) == UI_FULL); run_ms(50);
+  check("full screen is asked for as the finger lands", land(H_FULL, -1, -1) == UI_FULL); run_ms(300);
+  check("and lifting it presses nothing on the setup that is there now", lift() == UI_NOTHING && login_state == LOGIN_NONE && g_set.check && !fake.show); run_ms(50);
   check("then it asks for the server", find_spot(H_CONNECT, -1, -1) != 0);
   while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1);
   { spot *k = find_spot(H_KEY, 'q', -1); float x = k->x + k->w / 2, y = k->y + k->h / 2;      /* a finger that lands on a key and slides off it */
@@ -108,6 +120,7 @@ static void story(const char *server_, const char *name, const char *pass)
     check("with Shift, the accents are capitals", str_eq(field_text(&cap), "\xC3\x89") && !shift); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1); }
   word(server_); check("the address as it was typed", str_eq(address, server_)); if (!str_eq(address, server_)) printf("      %s\n", address);
   tap(H_CHECK, -1, -1); check("the certificate's check can be turned off", !g_set.check); tap(H_CHECK, -1, -1);
+  land(H_CHECK, -1, -1); check("a button of the setup acts as the finger lands", !g_set.check); slide(0, 60); lift(); check("once, also when the finger slides off", !g_set.check); tap(H_CHECK, -1, -1);
   tap(H_CONNECT, -1, -1); check("a code is shown", until(has_code, 20000)); run_ms(50);
   tap(H_USE_PASSWORD, -1, -1); run_ms(50); check("the password can be typed instead", find_spot(H_LOGIN, -1, -1) != 0);
   word(name); tap(H_FIELD, 2, -1); word("wrong"); tap(H_LOGIN, -1, -1); until(refused, 20000); run_ms(100); check("a wrong password does not get in", login_state == LOGIN_FAILED && !password[0]);
@@ -151,6 +164,8 @@ static void story(const char *server_, const char *name, const char *pass)
   for (int i = 0; i < 6; i++) swipe(100, row_y, 700, row_y); run_ms(2500); check("and at its beginning", home->r[films].x == 0);
   int before = depth, s0 = started; swipe(400, 800, 400, 500); check("a swipe presses nothing", depth == before && started == s0); run_ms(2000); check("the page went down", home->y > 250);
   swipe(400, 400, 400, 900); swipe(400, 400, 400, 900); run_ms(2500); check("and up again", home->y == 0);
+  land(H_CARD, films, 0); run_ms(60); check("a film is not opened as the finger lands", depth == 1 && pressed.id == H_CARD); slide(0, -200); lift(); check("nor by a scroll that begins on it", depth == 1 && home->y > 100);
+  run_ms(2500); swipe(400, 400, 400, 900); swipe(400, 400, 400, 900); run_ms(2500);
   swipe(400, 800, 400, 400); run_ms(32); tap_at(300, 700); check("a touch stops what flies, and presses nothing", depth == before && started == s0); at = home->y; run_ms(300); check("and it stands", home->y == at);
   swipe(400, 400, 400, 900); swipe(400, 400, 400, 900); run_ms(2500);
   for (int n = 0; n < 10; n++) { tap(H_ALL, films, 0); if (depth != 2) { check("See all opens, every time", 0); break; } until(filled, 20000); run_ms(250); tap(H_BACK, -1, -1); if (depth != 1) { check("back, every time", 0); break; } run_ms(250); if (n == 9) check("See all and back, ten times", 1); }
@@ -165,26 +180,37 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_PLAYED, -1, -1); check("a press marks it played", top()->about.played == !was && top()->about.at == 0 && stack[depth - 2]->r[0].items[other].played == !was && home_next); run_ms(800);
   tap(H_PLAYED, -1, -1); check("and again not", top()->about.played == was); run_ms(800);
   tap(H_BACK, -1, -1); run_ms(250);
+  /* a button that stays in place acts at once, and then the finger is done */
+  tap(H_CARD, 0, 0); until(filled, 20000); run_ms(250); land(H_BACK, -1, -1); check("back acts as the finger lands", depth == 2); run_ms(300);
+  lift(); check("and lifting it on the next page's button does not go back again", depth == 2 && pressed.id == H_NONE);
+  tap(H_CARD, 0, 0); until(filled, 20000); run_ms(250); land(H_BACK, -1, -1); run_ms(300); slide(0, 200); lift(); run_ms(300);
+  check("nor does lifting it on a film there open that", depth == 2);
   tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
   run_ms(200); check("the button to go back is big over a film", big_back(160, 110));
   ui_place(8, 499, 748, 397, 1); run_ms(50); check("and over a film in the small place", big_back(160, 110)); ui_place(10, 56, 748, 856, 0); run_ms(50);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
+  run_ms(4200); fx = 384; fy = 484; int t1 = does(ui_touch(0, 384, 484, t0)); run_ms(300); check("with the controls hidden, the button that comes under the finger is not pressed", t1 == UI_NOTHING && find_spot(H_TOGGLE, -1, -1) && lift() == UI_NOTHING && fake.show == SHOW_PAUSE);
+  check("then it pauses as the finger lands", land(H_TOGGLE, -1, -1) == UI_TOGGLE && fake.show == SHOW_PLAY); run_ms(100); check("and lifting does not go on again", lift() == UI_NOTHING && fake.show == SHOW_PLAY);
+  tap(H_TOGGLE, -1, -1);
   tap(H_LATER, -1, -1); check("+30 s", fake.at == 30000); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); check("not before the beginning", fake.at == 0);
   fake.at = fake.length - 5000; run_ms(30); u32 end = fake.at; tap(H_LATER, -1, -1); check("not past the end", fake.at == end);
   spot *bar = find_spot(H_BAR, -1, -1); float bx = bar_x + bar_w / 2, by = bar->y + 30; swipe(bar_x + 10, by, bx, by); check("the bar is pulled to the middle", fake.at > fake.length / 2 - 1500 && fake.at < fake.length / 2 + 1500);
-  check("back stops the film", tap(H_BACK, -1, -1) == UI_STOP && !player_open && depth == 3); run_ms(200); tap(H_BACK, -1, -1); run_ms(200); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(300);
+  u32 was_at = fake.at; int early = land(H_BAR, -1, -1) | slide(100, 0); check("the bar does nothing until it is let go", early == UI_NOTHING && fake.at == was_at && lift() == UI_SEEK && fake.at > was_at);
+  check("back stops the film as the finger lands", land(H_BACK, -1, -1) == UI_STOP && !player_open && depth == 3); run_ms(200); check("and lifting it stays on the film's page", lift() == UI_NOTHING && depth == 3); run_ms(200); tap(H_BACK, -1, -1); run_ms(200); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(300);
   /* music */
   home = top(); int album = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Music")) album = i;
   int tv = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "TV Shows")) tv = i;
   for (int i = 0; i < 12 && !(home->y > 100 && find_spot(H_CARD, tv, 0)); i++) { swipe(400, 700, 400, 550); run_ms(1500); }      /* down, until the shows are in sight */
   s0 = started; float down = home->y; tap(H_CARD, tv, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 0); until(filled, 20000); run_ms(250);
   check("an episode has a page too, and does not play by itself", depth == 3 && top()->fill == FILL_MOVIE && top()->about.type == T_EPISODE && started == s0 && !player_open && find_spot(H_PLAY, -1, -1));
-  tap(H_PLAY, -1, -1); check("play plays it", started == s0 + 1 && ui_queue[0].type == T_EPISODE); tap(H_BACK, -1, -1); check("back leads to its page", !player_open && depth == 3); run_ms(400); tap(H_BACK, -1, -1); run_ms(250); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(600); home = top(); check("home is where it was left", down > 100 && home->y == down);
+  tap(H_PLAY, -1, -1); check("play plays it", started == s0 + 1 && ui_queue[0].type == T_EPISODE); tap(H_BACK, -1, -1); check("back leads to its page", !player_open && depth == 3); run_ms(400); tap(H_BACK, -1, -1); run_ms(250);
+  land(H_BACK, -1, -1); run_ms(300); slide(0, 300); slide(0, -200); check("a finger that went back does not scroll the next page", depth == 1 && top()->y == down); lift(); until(filled, 20000); run_ms(600); home = top(); check("home is where it was left", down > 100 && home->y == down);
   tap(H_CARD, album, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 1);
   check("a song brings the whole album", ui_count == 3 && ui_at == 1 && fake.sound_only); tap(H_NEXT, -1, -1); check("the next one, then no more", ui_at == 2 && !fake.next); run_ms(50); check("no button for more", !find_spot(H_NEXT, -1, -1));
-  tap(H_BACK, -1, -1); check("music goes on under the pages", fake.show == SHOW_PAUSE && !player_open); run_ms(50); tap(H_TOGGLE, -1, -1); check("and is paused there", fake.show == SHOW_PLAY); tap(H_OPEN_PLAYER, -1, -1); check("and opened again", player_open); tap(H_STOP, -1, -1); check("and stopped", fake.show == SHOW_NOTHING); run_ms(300);
+  tap(H_BACK, -1, -1); check("music goes on under the pages", fake.show == SHOW_PAUSE && !player_open); run_ms(50); tap(H_TOGGLE, -1, -1); check("and is paused there", fake.show == SHOW_PLAY); land(H_OPEN_PLAYER, -1, -1); check("and opened again", player_open); run_ms(300);
+  spot *under = find_spot(H_BAR, -1, -1); was_at = fake.at; check("the finger that opened it is on the time bar now, and does not move it", under && fy > under->y && fy < under->y + under->h && slide(100, 0) == UI_NOTHING && bar_at < 0 && lift() == UI_NOTHING && fake.at == was_at); tap(H_STOP, -1, -1); check("and stopped", fake.show == SHOW_NOTHING); run_ms(300);
   /* a playlist */
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); } until(filled, 20000); run_ms(300);
   home = top(); int lists = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Playlists")) lists = i;
@@ -252,7 +278,7 @@ static void story(const char *server_, const char *name, const char *pass)
   check("Add User leads to the setup, with a way back", login_state == LOGIN_NONE && g_other_count == 1 && !g_set.token[0] && find_spot(H_CONNECT, -1, -1) && find_spot(H_CANCEL_ADD, -1, -1));
   login_switching = 1; run_ms(50); check("nothing of the setup can be pressed while the users change", !find_spot(H_CONNECT, -1, -1) && !find_spot(H_CANCEL_ADD, -1, -1)); login_switching = 0; run_ms(50);
   spot off = *find_spot(H_CANCEL_ADD, -1, -1), con = *find_spot(H_CONNECT, -1, -1);      /* Connect at once, before a new picture is drawn */
-  does(ui_touch(0, (int)off.x + 20, (int)off.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)off.x + 20, (int)off.y + 20, t0));
+  does(ui_touch(0, (int)off.x + 20, (int)off.y + 20, t0)); does(ui_touch(1, (int)off.x + 20, (int)off.y + 20, t0));      /* no time in between: Cancel acts as the finger lands */
   does(ui_touch(0, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(300);
   until(settled, 5000); until(filled, 20000); run_ms(250);
   check("Cancel leads back to the one before", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && !g_other_count && top()->fill == FILL_HOME && !top()->error[0]);
