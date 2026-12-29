@@ -446,7 +446,7 @@ void player_beat(void)
   /* the stream does not keep up: wait until there is more of it */
   if (silent || whole || !have_audio || sound_state != SOUND_ON || sound_waiting()) { dry = 0; return; }
   if (!dry) dry = GetTickCount() | 1;
-  if (GetTickCount() - dry < 250) return;
+  if ((int)(GetTickCount() - dry) < 250) return;       /* signed: with its | 1 it may be a ms ahead */
   LOG("[player] nothing left to play, waiting for more");
   dry = 0;
   if (step_down()) return;

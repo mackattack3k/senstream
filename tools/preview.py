@@ -54,7 +54,7 @@ class Item(C.Structure):
                [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("lower", C.c_int), ("dry", C.c_uint)]
 
 
-class Player(C.Structure): _fields_ = [("show", C.c_int), ("sound_only", C.c_int), ("next", C.c_int), ("at", C.c_uint), ("length", C.c_uint), ("now", Item), ("text", C.c_char_p)]
+class Player(C.Structure): _fields_ = [("show", C.c_int), ("sound_only", C.c_int), ("next", C.c_int), ("at", C.c_uint), ("length", C.c_uint), ("now", Item), ("text", C.c_char_p), ("active", C.c_int)]
 
 
 NOTHING, TOGGLE, FULL, START, STOP, SEEK, NEXT, CLIP_ = range(8)
