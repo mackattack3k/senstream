@@ -335,6 +335,9 @@ static void round_button(int id, float cx, float cy, float r, float a)
   float p = hot(id, 0, 0, cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 12), k = r * (1 - 0.08f * p);
   d_box(cx - k, cy - k, 2 * k, 2 * k, k, p > 0 ? 0x3A4356 : LIFT, 0.8f * a);
 }
+#define BACK_W 160.0f                                  /* wide, to be hit with the arm stretched out; it reaches over the title, which cannot be pressed */
+#define TITLE_X (EDGE + 60)                            /* where a title begins beside it */
+static void back_button(float h, float cy, float a) { float p = hot(H_BACK, 0, 0, px, py, BACK_W, h); d_back(px + EDGE + 4, cy, 19, 7, p > 0 ? BLUE : INK, a); }
 static void dots(float cx, float cy, float a)
 {
   int t = (int)(now / 250 % 3);
@@ -359,11 +362,7 @@ static float header(const char *title, int back)       /* gives where the page b
   float h = tile ? 60 : 76, x = px + EDGE, cy = py + h / 2, right = px + pw - EDGE;
   clip_to(px, py, pw, ph);
   d_box(px, py, pw, h, 0, BACK, 1);
-  if (back) {
-    float p = hot(H_BACK, 0, 0, px, py, 84, h);
-    d_text(BIG, x + 6, cy + 13, "\xE2\x80\xB9", 60, p > 0 ? BLUE : INK, 1);
-    x += 44;
-  }
+  if (back) { back_button(h, cy, 1); x = px + TITLE_X; }
   if (tile) { hot(H_FULL, 0, 0, right - 44, py, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
   if (!settings_open) {                                /* three sliders */
     float p = hot(H_SETTINGS, 0, 0, right - 50, py, 62, h);
@@ -769,8 +768,8 @@ static void show_player(rect *film)
     cy = tile ? py + ph - 130 : py + ph - 220;
   } else { d_box(px, py, pw, 110, 0, 0, 0.55f * a); d_box(px, py + ph - 120, pw, 120, 0, 0, 0.55f * a); }
 
-  { float p = hot(H_BACK, 0, 0, px, py, 100, 84); d_text(BIG, px + EDGE + 6, py + 54, "\xE2\x80\xB9", 60, p > 0 ? BLUE : INK, a); }
-  if (!pl.sound_only) { d_text(NORMAL, px + 80, py + 42, pl.now.name, pw - 190, INK, a); d_text(SMALL, px + 80, py + 72, pl.now.sub, pw - 190, DIM, a); }
+  back_button(110, py + 46, a);
+  if (!pl.sound_only) { d_text(NORMAL, px + TITLE_X, py + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, px + TITLE_X, py + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
   if (tile) { hot(H_FULL, 0, 0, px + pw - 100, py, 100, 84); full_sign(px + pw - EDGE - 20, py + 42, 1, a); }
   int ends = pl.length > 0;                            /* a test clip has no length: no going back and forth */
   if (ends && pl.show != SHOW_NOTHING) {
