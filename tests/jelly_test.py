@@ -128,7 +128,7 @@ sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.ke
 shutil.copy(TMP + "/ca.crt", project + "/content/cacert.pem")
 cert("good", "localhost", 1); cert("ec", "localhost", 1, key="ec|-pkeyopt|ec_paramgen_curve:P-256"); cert("own", "localhost"); cert("old", "localhost", 1, "20200101000000Z", "20210101000000Z"); cert("other", "else.example", 1)
 BODY = bytes(i * 7 & 255 for i in range(300000))
-hits = []
+hits, go = [], threading.Event()
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -140,6 +140,10 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
             for i in range(0, len(BODY), 7001): p = BODY[i:i + 7001]; self.wfile.write(b"%x\r\n" % len(p) + p + b"\r\n")
             self.wfile.write(b"0\r\n\r\n")
+        elif self.path[:5] == "/gap/":                    # silent after 7, 10 (the end of a chunk) or 14 bytes, until it may go on
+            at, chunks = int(self.path[5:7]), self.path.endswith("chunks"); d = b"5\r\n01234\r\n5\r\n56789\r\n5\r\nabcde\r\n0\r\n\r\n" if chunks else b"0123456789abcde"
+            self.send_response(200); self.send_header(*(("Transfer-Encoding", "chunked") if chunks else ("Content-Length", "15"))); self.end_headers()
+            cut = {7: 15, 10: 20, 14: 27}[at] if chunks else at; self.wfile.write(d[:cut]); self.wfile.flush(); go.wait(20); self.wfile.write(d[cut:])
         elif self.path == "/cut": self.send_response(200); self.send_header("Content-Length", "1000"); self.end_headers(); self.wfile.write(b"x" * 10); self.wfile.flush(); self.close_connection = True
         else: self.send_response(200); self.send_header("Content-Length", str(len(BODY))); self.end_headers(); self.wfile.write(BODY)
 
@@ -166,6 +170,16 @@ for k, word in (("own", "not trusted"), ("old", "expired"), ("other", "different
     r = get(ports[k]); check("'%s' is refused with the reason" % k, isinstance(r, str) and word in r, r[:90])
     r = get(ports[k], chk=0); check("'%s' is taken without the check" % k, r == BODY, r[:90])
 check("in chunks, over TLS and plain", get(ports["good"], "/chunks") == BODY and get(plain, "/chunks", 0) == BODY)
+def gap(port, path, tls):
+    """what http_read gives while nothing comes, three times, and what has come in the end"""
+    go.clear(); h, x, b, d, r = lib.http_new(None), Server(tls, port, 1, b"localhost", b""), C.create_string_buffer(100), b"", 1; lib.http_ask(h, C.byref(x), b"GET", path.encode(), b"", None)
+    while r > 0: r = lib.http_read(h, b, 100, 300); d += b.raw[:max(r, 0)]
+    silent = [r] + [lib.http_read(h, b, 100, 50) for _ in range(2)]; before, r = d, 1; go.set()
+    while r > 0: r = lib.http_read(h, b, 100, 10000); d += b.raw[:max(r, 0)]
+    lib.http_close(h); return silent, len(before), d, r
+for name, port, tls in (("plain", plain, 0), ("TLS", ports["good"], 1)):
+    got = {(at, k): gap(port, "/gap/%02d%s" % (at, k), tls) for at in (7, 10, 14) for k in ("", "chunks")}
+    check("a silent connection can be read on, in the middle of a chunk and between two: " + name, all(g == ([-2] * 3, at, b"0123456789abcde", 0) for (at, _), g in got.items()), got)
 check("a file that is broken off is no file", isinstance(get(plain, "/cut", 0), str))
 check("TLS to a plain server fails in words", "secure" in get(plain))
 h = lib.http_new(None); hits.clear(); [get(ports["good"], p, h=h) for p in ("/", "/chunks", "/")]

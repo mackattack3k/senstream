@@ -53,6 +53,7 @@ static void to_silence(const char *why)
 /* ---- fetching ---- */
 #define PIPE (14u << 20)                               /* over a minute at 1.5 Mbps */
 static u8 *pipe;
+static u32 pipe_size;                                  /* PIPE, or less where the unit does not give that much */
 static volatile u32 pipe_in, pipe_out;                 /* counted in bytes, round past 4 GB in a long film */
 static u32 in_at, out_at;                              /* where in the pipe that is */
 static volatile int fetching, quit;
@@ -62,11 +63,11 @@ static wchar_t path[420];
 static void pour(const u8 *p, u32 k)
 {
   while (k && !quit) {
-    u32 room = PIPE - (pipe_in - pipe_out), m = k < room ? k : room;
+    u32 room = pipe_size - (pipe_in - pipe_out), m = k < room ? k : room;
     if (!m) { Sleep(20); continue; }
-    if (m > PIPE - in_at) m = PIPE - in_at;
+    if (m > pipe_size - in_at) m = pipe_size - in_at;
     copy_fast(pipe + in_at, p, m);
-    in_at = (in_at + m) % PIPE;
+    in_at = (in_at + m) % pipe_size;
     __atomic_store_n(&pipe_in, pipe_in + m, __ATOMIC_RELEASE);
     p += m; k -= m;
   }
@@ -81,7 +82,7 @@ static int fetch_film(http *h)                         /* gives pipe_end */
   server s;
   if (!jelly_login(&s, auth, sizeof auth)) return 2;
   if (!jelly_stream(h, &cur, cur_from, session, where, sizeof where)) { str_copy(trouble, sizeof trouble, http_error(h)); return 2; }
-  int status = http_ask(h, &s, "GET", where, auth, 0), r;
+  int status = http_ask(h, &s, "GET", where, auth, 0), r = 0;
   if (status == 500 && cur.pick_subs >= 0 && str_find(where, "subtitleStreamIndex=") >= 0) {      /* its ffmpeg may not draw subtitles (no libass): without them, then */
     LOG("[player] the server cannot give it with subtitles drawn in; without them");
     http_close(h);
@@ -96,7 +97,12 @@ static int fetch_film(http *h)                         /* gives pipe_end */
     http_close(h);
     return 2;
   }
-  while ((r = http_read(h, piece, sizeof piece, 25000)) > 0 && !quit) pour(piece, (u32)r);
+  /* a connection that is silent (-2) is given up after 25 s, but not while there is still something to play: it may come back */
+  for (u32 heard = GetTickCount(); !quit; ) {
+    r = http_read(h, piece, sizeof piece, 1000);
+    if (r > 0) { pour(piece, (u32)r); heard = GetTickCount(); }
+    else if (r != -2 || (GetTickCount() - heard >= 25000 && pipe_in == __atomic_load_n(&pipe_out, __ATOMIC_ACQUIRE))) break;
+  }
   http_close(h);                                       /* what has not been read is not wanted any more */
   if (r < 0 && !quit) { LOG("[player] the connection is lost: %d", r); str_copy(trouble, sizeof trouble, "The connection to the server was lost."); }
   return r ? 2 : 1;
@@ -223,7 +229,11 @@ static int play(void)
   have_video = have_audio = whole = silent = started = 0; base_ms = last_ms = origin = 0;
   for (u32 t = GetTickCount(); sound_state != SOUND_IDLE && GetTickCount() - t < 1000; ) Sleep(10);      /* the last one's end */
   sound_flush();
-  if (!pipe && !(pipe = ihu_alloc(PIPE))) { text = "Not enough memory to play this."; return WENT_NOTHING; }
+  if (!pipe) {
+    for (pipe_size = PIPE; !(pipe = ihu_alloc(pipe_size)) && pipe_size > 4u << 20; ) pipe_size /= 2;
+    if (!pipe) { text = "Not enough memory to play this."; return WENT_NOTHING; }
+    if (pipe_size < PIPE) LOG("[player] the unit gives only %u kB to fetch ahead into, not %u", pipe_size >> 10, PIPE >> 10);
+  }
   os_random(r, sizeof r);
   for (int i = 0; i < 16; i++) fmt(session + 2 * i, 3, "%02x", (u32)r[i]);
   who = jelly_who();
@@ -237,9 +247,9 @@ static int play(void)
     u32 k = __atomic_load_n(&pipe_in, __ATOMIC_ACQUIRE) - pipe_out;
     if (!k) { if (end) break; ready_yet(0); Sleep(10); continue; }
     if (k > sizeof piece) k = sizeof piece;
-    if (k > PIPE - out_at) k = PIPE - out_at;
+    if (k > pipe_size - out_at) k = pipe_size - out_at;
     copy_fast(piece, pipe + out_at, k);
-    out_at = (out_at + k) % PIPE;
+    out_at = (out_at + k) % pipe_size;
     __atomic_store_n(&pipe_out, pipe_out + k, __ATOMIC_RELEASE);
     total += k;
     if (!song) ts_push(&demux, piece, k); else if (first) mp3_push(piece, k, 0); else mp3_more(piece, k);

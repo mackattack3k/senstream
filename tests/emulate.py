@@ -217,6 +217,7 @@ born, pending, wave_done, mutexes, missing = [], [], [], {}, set()
 
 
 class Car: sound_free, listener, hu, log, opened, writes, end, told = True, 0, 0, [], 0, [], 0, 0
+Car.memory = NEVER                                     # the largest piece that the unit gives
 class Gl: calls, bound, unit, blend, tex, shown, shapes, mix, first, size, quads, base, textures = {}, {}, 0, False, {}, [], 0, None, None, None, [], 0, 10
 
 
@@ -330,7 +331,7 @@ def on_call(_uc, at, _size, _):
         o = locks[arg(0)]; assert o[0] is current
         locks[arg(0)] = (current, o[1] - 1) if o[1] > 1 else None; return
     if n == "GetTickCount": r = int(now)
-    elif n == "LocalAlloc": r = alloc(arg(1))
+    elif n == "LocalAlloc": r = alloc(arg(1)) if arg(1) <= Car.memory else 0
     elif n == "LocalFree": spare.setdefault(sizes.pop(arg(0)), []).append(arg(0))
     elif n == "memcpy": uc.mem_write(arg(0), bytes(uc.mem_read(arg(1), arg(2)))); return
     elif n == "Sleep": return pause("Sleep", now + max(1, arg(0)))
@@ -767,8 +768,10 @@ def story_broken():
     open(os.path.join(DATA, "decoder.try"), "w").write("1")
     start(4); tap_on(CLIP); advance(300); check("after a run that ended there play only warns", sees("closed unexpectedly") and not Decoder.log, screen())
     tap(*MIDDLE4); advance(500); check("without a stick it says what is needed", sees("USB stick") and not Decoder.log, screen())
-    clip("a.ts", make_clip.PLAIN); Decoder.broken = 1
+    clip("a.ts", make_clip.PLAIN); Car.memory = 3 << 20; tap(*MIDDLE4); advance(500); check("without memory for the smallest buffer it says so", sees("Not enough memory") and not Decoder.log, screen())
+    Decoder.broken, Car.memory = 1, 8 << 20
     tap(*MIDDLE4); check("a decoder that does not open: the page says so, the sound goes on", until(lambda: sees("error decoding"), 9000) and until(lambda: len(Car.writes) > 100, 3000), screen())
+    check("with half of the memory it plays, and the log says so", "gives only 7168 kB to fetch ahead into, not 14336" in the_log(), the_log()[-900:])
     check("no marker stays behind", not os.path.exists(os.path.join(DATA, "decoder.try")))
     until(lambda: "to the end" in the_log(), 15000); advance(4000); Decoder.broken = 0; n = len(Gl.shown)
     if sees(CLIP): tap_on(CLIP)
@@ -842,7 +845,7 @@ def story_dry():
     run_dry(12); feed(5); advance(1000); car_button(PLAY); advance(1000); check("paused", sees("Slow Film") and "[player] paused" in the_log()[-600:], the_log()[-600:]); car_button(PLAY); run_dry(0)
     check("what runs dry within ten seconds of a pause does not count", len(asked) == n, asked)
     feed(13); advance(1000); car_button(PLAY)
-    for _ in range(18): feed(.05); advance(10000)      # a little now and then, or the connection counts as lost
+    advance(180000); check("a connection that is silent for three minutes of pause is not given up", "connection is lost" not in the_log(), the_log()[-900:])
     car_button(PLAY); run_dry(.05); check("nor do two that are more than three minutes apart", len(asked) == n, (asked, the_log()[-900:]))
     run_dry(8); check("but the next one soon after does", until(lambda: len(asked) == n + 1, 5000) and of("videoBitRate") == "700000", asked); feed(5); advance(3000); back()
 
@@ -850,10 +853,13 @@ def story_dry():
     tap_on("Video Quality"); advance(200); a = sees("700 kbps"); tap_on("Video Quality"); advance(200); check("then the fixed ones", a and sees("1.5 Mbps"), screen()); tap(40, 100); advance(600)
     tap_on("Slow Film"); until(lambda: sees("Subtitles"), 9000); advance(400); play(); n = len(asked)
     run_dry(12); run_dry(8); run_dry(8); check("a fixed choice stays", len(asked) == n and of("videoBitRate") == "1500000", asked); feed(5); advance(3000); back()
-    play(); Net.left, n, k = NEVER, dry(), len(Gl.shown); end = until(lambda: "to the end" in the_log() and Decoder.log[-1][0] == "freed", 90000)
+    play(); feed(66); n, k, a = dry(), len(Gl.shown), len(asked); advance(50000); Net.left = NEVER; end = until(lambda: "to the end" in the_log() and Decoder.log[-1][0] == "freed", 90000)
     ahead = max(map(int, re.findall(r"(\d+) kB fetched ahead", the_log()))); check("a good connection fills the buffer: %d kB ahead" % ahead, ahead > 10000)
     times = sorted(int(l.strip(",")) // 90 for l in subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts", "-of", "csv=p=0", os.path.join(OUT, "film.ts")], text=True).split())
+    check("a gap of 45 s that is shorter than that is not noticed", dry() == n and len(asked) == a and "connection is lost" not in the_log(), (dry() - n, asked[a:]))
     got = [ms for _, ms in Gl.shown[k:]]; check("and round its end nothing is lost: %d of %d pictures" % (len(got), len(times)), end and dry() == n and got == times[:len(got)] and len(got) >= len(times) - 3, (end, len(got), got[:3], times[:3]))
+    play(); feed(40); n, a, t = dry(), len(asked), now; check("a dead connection: a new one when the buffer has been played", until(lambda: len(asked) > a, 60000) and dry() == n and 38000 < now - t < 48000, (now - t, dry() - n))
+    feed(5); a, t = len(asked), now; check("and with little ahead after 25 s without anything", until(lambda: len(asked) > a, 60000) and dry() == n + 1 and 25000 < now - t < 33000, (now - t, dry() - n)); feed(5); advance(3000); back()
     tap(40, 100); advance(600); tap(710, 94); advance(400); tap_on("Video Quality"); advance(200); tap_on("Video Quality"); advance(200); check("round to Automatic again", sees("Automatic"), screen()); tap(40, 100); advance(600)
     play("Slow Song"); n = len(asked)
     run_dry(12, "/Audio/"); run_dry(8, "/Audio/"); run_dry(8, "/Audio/"); check("a song has no steps", len(asked) == n and "/Audio/" in asked[-1], asked)
