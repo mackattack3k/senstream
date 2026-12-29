@@ -840,8 +840,8 @@ int ui_frame(u32 ticks, rect *film)
   int state = drawn_login = login_state, in = state == LOGIN_IN;
   update_drawn = update_ready;
   if (player_open) show_player(film);
+  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }      /* before the setup: Connect would sign out the one who is coming back */
   else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }
-  else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }
   else {
     if (!depth) { typing_login = other_server = 0; open_page(FILL_HOME, 0); }
     if (home_next && !home_next->busy && !finger.on) {      /* a newer home page takes the place of the old one, where that was */
