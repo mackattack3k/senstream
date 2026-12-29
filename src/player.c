@@ -379,8 +379,10 @@ void player_prev(void)
   os_unlock(LOCK_PLAY);
 }
 
+static int for_camera;                                 /* the pause is from backing(), and nobody has pressed anything since */
 void player_toggle(void)
 {
+  for_camera = 0;
   if (player_state == PLAYER_PLAYING) {
     base_ms = stream_ms();
     player_state = PLAYER_PAUSED;
@@ -432,17 +434,17 @@ static int step_down(void)
 /* the reversing camera is up: what plays behind it waits, and goes on by itself, unless play or pause was pressed meanwhile */
 static void backing(void)
 {
-  static int seen, ours;                               /* the car_covered that was dealt with; 1: the pause is from here */
+  static int seen;                                     /* the car_covered that was dealt with */
   int c = car_covered;
-  if (ours && player_state != PLAYER_PAUSED) ours = 0;
+  if (player_state != PLAYER_PAUSED) for_camera = 0;
   if (c && c != seen && player_state == PLAYER_PLAYING) {
     seen = c;
     if (g_set.backing != BACKING_ALL && (g_set.backing == BACKING_NONE || !film())) return;
     player_toggle();
     text = "Paused while backing.";
-    ours = 1;
+    for_camera = 1;
   }
-  if (!c && ours) { ours = 0; if (silent || sound_ours()) player_toggle(); }      /* another source may have taken the sound */
+  if (!c && for_camera) { for_camera = 0; if (silent || sound_ours()) player_toggle(); }      /* another source may have taken the sound */
 }
 
 void player_beat(void)
