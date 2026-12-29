@@ -83,7 +83,7 @@ static DWORD show(void *unused)
     was_ours = ours;
     if (!ours) continue;                               /* it shows the other source */
     look(&now);
-    if (who != have_who) { have[0] = 0; have_who = who; }      /* another server may have another picture there */
+    if (who != have_who) { have[0] = 0; have_who = need_who = who; need = want.cover[0] != 0; }      /* another server may have another picture there */
     if (memcmp(&now, &want, sizeof now)) {
       if (!str_eq(now.cover, want.cover) || !asked) { drop = 1; need = now.cover[0] && !str_eq(now.cover, have); need_who = who; again = 0; }      /* one that did not come is asked for again with the next song */
       else again = 1;
