@@ -55,7 +55,7 @@ Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues
 - A playlist opens like an album and plays on in its own order. Both have Shuffle.
 - Search for films, shows, episodes, albums, artists and songs, in full screen.
 - Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.
-- Settings: video quality, sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
+- Settings: video quality (Automatic begins at 1.5 Mbps and goes down to 700 kbps when the connection cannot keep up), sound language, subtitles (drawn into the picture by the server), next episode, video delay, Validate certificate.
 - Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 
@@ -91,9 +91,9 @@ press play again.
 
 ## How it works
 
-    server or file -> 4 MB ahead -> core/ts.c -+-> src/video.c -> the unit's decoder -> six pictures -> core/draw.c
-                                               +-> core/mp3.c  -> src/sound.c -> waveOut
-                                                                      '-- the clock: which picture is due
+    server or file -> 14 MB ahead -> core/ts.c -+-> src/video.c -> the unit's decoder -> six pictures -> core/draw.c
+                                                +-> core/mp3.c  -> src/sound.c -> waveOut
+                                                                       '-- the clock: which picture is due
 
 `core/` is plain C and also runs on a Mac: `browse.c` (all screens and touches), `jelly.c` (login, pages, streams), `http.c` (with BearSSL),
 `art.c` (posters), `draw.c` (OpenGL). `src/` deals with the unit. `src/shell.cpp` and `qml/main.qml` are the thin Qt part that the unit needs:

@@ -9,7 +9,7 @@ extern "C" {
 typedef struct {
   char address[160], token[80], user[40], name[48], device[40];
   int check;                                           /* only a server whose certificate is valid */
-  int quality;                                         /* 0 low, 1 normal, 2 high */
+  int quality;                                         /* 0 low, 1 normal, 2 high, or QUALITY_AUTO */
   int sound_lang, sub_lang;                            /* in LANGS; 0: as the film has it, or no subtitles */
   int autoplay;                                        /* the next episode by itself */
   int delay;                                           /* ms that the pictures are held back, for speakers that lag */
@@ -17,6 +17,7 @@ typedef struct {
   int update_check;                                    /* 1: look for a newer version, and say so */
   char skip_update[16];                                /* the newer version that "Skip this version" was pressed for */
 } settings;
+#define QUALITY_AUTO 3                                 /* shown first, but stored last: 0 to 2 are in settings files already */
 extern settings g_set;
 /* the other people signed in on this unit; g_set has the one using it now */
 typedef struct { char address[160], token[80], user[40], name[48], device[40]; int check; } login;
@@ -39,6 +40,8 @@ typedef struct {
   int type, playable, played, number, season;
   u32 length, at;                                      /* ms; at: how far it has been seen */
   int pick_sound, pick_subs;                           /* 0: as the settings say. Else the stream's Index + 1; pick_subs -1: none */
+  int lower;                                           /* 1: Automatic has gone down a step for it */
+  u32 dry;                                             /* the player's: the tick when it last ran dry, 0: not yet */
 } item;
 enum { SHAPE_TALL, SHAPE_SQUARE, SHAPE_WIDE, SHAPE_LIST };
 typedef struct {

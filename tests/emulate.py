@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs build/pkg/Senstream.exe, the very file for the unit, in an ARM emulator, with real clips on a made-up USB stick.
 
-  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|server|tls>     one of the stories below; tests/run.py runs them all
+  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|server|tls>     one of the stories below; tests/run.py runs them all
   server and tls need JELLY, JELLY_USER and JELLY_PASSWORD in the environment: a Jellyfin made for testing, see README
   on the processor of an IHU 3.2; with CPU=A9 in the environment on that of a 3.0
   needs: pip install unicorn; ffmpeg
@@ -10,6 +10,7 @@ From Android Auto+ (aaayd), tests/emulate.py. Windows CE, Qt, OpenGL ES, the dec
 out of the unit's files. So this shows that the program does what it should with them, not that the unit behaves like them. Time is made
 up: work takes none, so nothing here says whether the unit is fast enough."""
 import array
+import http.server
 import importlib.util
 import os
 import json
@@ -254,12 +255,13 @@ FIND_NAME = 40                                         # Windows CE has dwOID in
 
 
 class Net: socks, permits, engine, calls, cb, error, https, cut, waits = {}, set(), 0, [], 0, 0, 0, False, False
+Net.film, Net.left = None, NEVER                       # the connection that a film or a song comes over, and how many bytes of it may still come
 
 
 def net_ready(s, write):
     """real time passes here, while the unit's stands: the server is a real one"""
     if s not in Net.socks: return True
-    if Net.cut: return False
+    if Net.cut or (s == Net.film and Net.left < 1 and not write): return False
     if write: return True
     Net.waits = True
     return bool(select.select([Net.socks[s]], [], [], .001)[0])
@@ -420,10 +422,12 @@ def on_call(_uc, at, _size, _):
             return 0
         return pause("select", now + max(1, ms), lambda: net_ready(s, bool(wr)), ready)
     elif n == "recv":
-        try: d = Net.socks[arg(0)].recv(arg(2)); uc.mem_write(arg(1), d); r = len(d)
+        try: d = Net.socks[arg(0)].recv(min(arg(2), Net.left) if arg(0) == Net.film else arg(2)); Net.left -= len(d) if arg(0) == Net.film else 0; uc.mem_write(arg(1), d); r = len(d)
         except OSError: r = 0xFFFFFFFF
     elif n == "send":
-        try: Net.socks[arg(0)].sendall(bytes(uc.mem_read(arg(1), arg(2)))); r = arg(2)
+        d = bytes(uc.mem_read(arg(1), arg(2)))
+        if d.startswith((b"GET /Videos/", b"GET /Audio/")): Net.film = arg(0)
+        try: Net.socks[arg(0)].sendall(d); r = arg(2)
         except OSError: r = 0xFFFFFFFF
     elif n == "closesocket": Net.socks.pop(arg(0)).close()
     elif n in ("CeSetThreadPriority", "AddVectoredExceptionHandler"): r = 1
@@ -782,6 +786,79 @@ def story_leave():
     n = len(Gl.shown); tap_on(CLIP); check("it still plays afterwards", until(lambda: len(Gl.shown) > n + 20, 9000), the_log()[-1500:])
 
 
+def story_dry():
+    """a connection that is too slow, and Automatic quality. The server is a made-up one, and the bytes come by the unit's clock: how fast this computer is does not matter"""
+    asked, told, film, song = [], [], "f" * 32, "5" * 32
+    make_clip.run(["-f", "lavfi", "-i", "testsrc2=s=736x416:r=25:d=70", "-f", "lavfi", "-i", "anoisesrc=r=48000:a=0.3:seed=5:d=70"] + make_clip.video(make_clip.FILM) + make_clip.SOUND, os.path.join(OUT, "film.ts"))
+    subprocess.check_call(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(OUT, "film.ts"), "-map", "0:a", "-b:a", "192k", os.path.join(OUT, "song.mp3")])
+    data = {"/Videos/": open(os.path.join(OUT, "film.ts"), "rb").read(), "/Audio/": open(os.path.join(OUT, "song.mp3"), "rb").read()}
+    items = {film: {"Id": film, "Name": "Slow Film", "Type": "Movie", "MediaType": "Video", "RunTimeTicks": 6000 * 10 ** 7,
+                    "MediaStreams": [{"Index": k, "Type": t, "DisplayTitle": n} for k, t, n in ((1, "Audio", "One"), (2, "Audio", "Two"), (3, "Subtitle", "Three"))]},
+             song: {"Id": song, "Name": "Slow Song", "Type": "Audio", "MediaType": "Audio", "RunTimeTicks": 70 * 10 ** 7}}
+
+    class Made(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def answer(self, d): self.send_response(200); self.send_header("Content-Length", str(len(d))); self.end_headers(); self.wfile.write(d)
+        def do_GET(self):
+            p = self.path.partition("?")[0]
+            if p[:8] == "/Videos/" or p[:7] == "/Audio/":
+                asked.append(self.path)
+                try: self.answer(data["/Videos/" if p[1] == "V" else "/Audio/"])
+                except OSError: self.close_connection = True      # it was not wanted to its end
+            else: self.answer(json.dumps({"Items": list(items.values())} if p == "/UserItems/Resume" else items.get(p.rpartition("/")[2], {"Items": []})).encode())
+        def do_POST(self): told.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])) or "{}"))); self.answer(b"")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Made); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    open(os.path.join(DATA, "settings.txt"), "w").write("address=http://127.0.0.1:%d\ntoken=made-up\nuser=u\nname=tester\ndevice=d\nupdate_check=0\n" % srv.server_address[1])
+
+    of = lambda name, n=-1: re.search(name + r"=([^&]*)", asked[n]).group(1)
+    dry = lambda: the_log().count("nothing left to play")
+    def feed(seconds, kind="/Videos/"): Net.left += int(len(data[kind]) * seconds / 70)
+    def run_dry(seconds, kind="/Videos/"):
+        n = dry(); feed(seconds, kind); ok = until(lambda: dry() > n, seconds * 1000 + 20000); advance(1500)
+        if not ok: check("it runs dry", False, the_log()[-1500:])
+    def play(what="Play"):
+        Net.left = 2000; n = len(asked); tap_on(what); check("it is asked for", until(lambda: len(asked) > n, 9000), the_log()[-900:])
+    def back(): tap(100, 200); tap(40, 100); advance(2000)      # the first touch brings the controls back
+
+    start(4); check("the home page", until(lambda: sees("Slow Film"), 9000), screen()); tap_on("Slow Film"); check("a film's page", until(lambda: sees("Subtitles"), 9000), screen()); advance(400)
+    tap_on("Audio"); advance(200); tap_on("Subtitles"); advance(200)
+    play(); check("without a setting it is Automatic, and begins at 1.5 Mbps", of("videoBitRate") == "1500000", asked)
+    run_dry(5); run_dry(8); check("what runs dry within ten seconds of the start does not count, and once is not enough", len(asked) == 1 and dry() == 2, (len(asked), dry()))
+    n = len(Gl.shown); run_dry(8); check("the second time it goes down to 700 kbps", until(lambda: len(asked) == 2, 5000) and of("videoBitRate") == "700000", (asked, the_log()[-900:]))
+    seen, at = Gl.shown[-1][1] - Gl.shown[0][1], int(of("startTimeTicks")) / 10000
+    check("from the same place: %.1f s, the last picture was at %.1f s" % (at / 1000, seen / 1000), len(Gl.shown) > n and abs(at - seen) < 500)
+    check("with the same sound and subtitles", (of("audioStreamIndex"), of("subtitleStreamIndex")) == ("2", "3") == (of("audioStreamIndex", 0), of("subtitleStreamIndex", 0)), asked)
+    check("the log says so, and why", re.search(r"ran dry twice within \d+ s: automatic quality goes down to 700 kbps", the_log()), the_log()[-900:])
+    feed(8); check("it plays on", until(lambda: len([p for p, _ in told if p == "/Sessions/Playing"]) == 2, 9000), told)
+    ends = [(p, b["PlaySessionId"], b["PositionTicks"] / 10000) for p, b in told if not p.endswith("Progress")]
+    check("the server is told of the end of the one and the start of the other, at that place", [p for p, *_ in ends] == ["/Sessions/Playing", "/Sessions/Playing/Stopped", "/Sessions/Playing"]
+          and [s for _, s, _ in ends] == [of("playSessionId", k) for k in (0, 0, 1)] and all(abs(ms - at) < 500 for _, _, ms in ends[1:]), (ends, at))
+    run_dry(6); run_dry(6); run_dry(6); check("there it stays, however often it runs dry", len(asked) == 2, asked)
+    feed(8); advance(3000); tap(100, 200); tap(int(10 + 374 + 130), 484); check("also after +30 s", until(lambda: len(asked) == 3, 5000) and of("videoBitRate") == "700000" and int(of("startTimeTicks")) / 10000 > at + 30000, asked)
+    feed(5); advance(3000); back()
+
+    play(); check("played anew it begins at 1.5 Mbps again", of("videoBitRate") == "1500000", asked); n = len(asked)
+    run_dry(12); feed(5); advance(1000); car_button(PLAY); advance(1000); check("paused", sees("Slow Film") and "[player] paused" in the_log()[-600:], the_log()[-600:]); car_button(PLAY); run_dry(0)
+    check("what runs dry within ten seconds of a pause does not count", len(asked) == n, asked)
+    feed(13); advance(1000); car_button(PLAY)
+    for _ in range(18): feed(.05); advance(10000)      # a little now and then, or the connection counts as lost
+    car_button(PLAY); run_dry(.05); check("nor do two that are more than three minutes apart", len(asked) == n, (asked, the_log()[-900:]))
+    run_dry(8); check("but the next one soon after does", until(lambda: len(asked) == n + 1, 5000) and of("videoBitRate") == "700000", asked); feed(5); advance(3000); back()
+
+    tap(40, 100); advance(600); tap(710, 94); check("the settings show Automatic", until(lambda: sees("Automatic"), 3000), screen())
+    tap_on("Video Quality"); advance(200); a = sees("700 kbps"); tap_on("Video Quality"); advance(200); check("then the fixed ones", a and sees("1.5 Mbps"), screen()); tap(40, 100); advance(600)
+    tap_on("Slow Film"); until(lambda: sees("Subtitles"), 9000); advance(400); play(); n = len(asked)
+    run_dry(12); run_dry(8); run_dry(8); check("a fixed choice stays", len(asked) == n and of("videoBitRate") == "1500000", asked); feed(5); advance(3000); back()
+    play(); Net.left, n, k = NEVER, dry(), len(Gl.shown); end = until(lambda: "to the end" in the_log() and Decoder.log[-1][0] == "freed", 90000)
+    ahead = max(map(int, re.findall(r"(\d+) kB fetched ahead", the_log()))); check("a good connection fills the buffer: %d kB ahead" % ahead, ahead > 10000)
+    times = sorted(int(l.strip(",")) // 90 for l in subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts", "-of", "csv=p=0", os.path.join(OUT, "film.ts")], text=True).split())
+    got = [ms for _, ms in Gl.shown[k:]]; check("and round its end nothing is lost: %d of %d pictures" % (len(got), len(times)), end and dry() == n and got == times[:len(got)] and len(got) >= len(times) - 3, (end, len(got), got[:3], times[:3]))
+    tap(40, 100); advance(600); tap(710, 94); advance(400); tap_on("Video Quality"); advance(200); tap_on("Video Quality"); advance(200); check("round to Automatic again", sees("Automatic"), screen()); tap(40, 100); advance(600)
+    play("Slow Song"); n = len(asked)
+    run_dry(12, "/Audio/"); run_dry(8, "/Audio/"); run_dry(8, "/Audio/"); check("a song has no steps", len(asked) == n and "/Audio/" in asked[-1], asked)
+
+
 # ---- against a real Jellyfin ----
 def api(method, path, body=None, token=""):
     q = urllib.request.Request(os.environ["JELLY"] + path, method=method, data=json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None), headers={"Content-Type": "application/json",
@@ -920,6 +997,6 @@ check("stacks: at most %d of %d kB in use on a thread" % max((u // 1024, r // 10
 log = the_log(); private = [w for w in ("a.ts", "b.ts") if w in log]
 check("no name of a film in the log", not private, private)
 errors = [l for l in log.splitlines() if "ERROR" in l]
-check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "server") else True, errors[:5])
+check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "server") else True, errors[:5])
 open(os.path.join(OUT, "view.log"), "w").write(log)
 sys.exit("%s: %d FAILED" % (STORY, len(fails)) if fails else 0)

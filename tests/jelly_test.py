@@ -50,7 +50,7 @@ class Server(C.Structure): _fields_ = [("tls", C.c_int), ("port", C.c_int), ("ch
 
 class Item(C.Structure):
     _fields_ = [("id", C.c_char * 36), ("art", C.c_char * 36), ("tag", C.c_char * 36), ("wide", C.c_char * 36), ("series", C.c_char * 36), ("name", C.c_char * 100), ("sub", C.c_char * 72)] + \
-               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int)]
+               [(k, C.c_int) for k in "type playable played number season".split()] + [("length", C.c_uint), ("at", C.c_uint), ("pick_sound", C.c_int), ("pick_subs", C.c_int), ("lower", C.c_int), ("dry", C.c_uint)]
 
 
 class Row(C.Structure):
@@ -97,6 +97,19 @@ for i in range(len(text)):                                # broken off anywhere:
     piece = C.create_string_buffer(text[:i], max(i, 1)); w = lib.json(C.cast(piece, C.c_char_p), i); it = JV(); s(w, b"zz"); a = lib.json_key(w, b"a")
     while lib.json_next(a, C.byref(it)): pass
 check("text that is broken off does no harm", ok)
+
+print("---- video quality")
+def kept_as(text): open(TMP + "/settings.txt", "w").write(text); lib.settings_load(); os.remove(TMP + "/settings.txt"); return S.quality
+check("Automatic when nothing has been chosen", kept_as("") == 3, S.quality)
+check("0, 1 and 2 in a settings file are what they were, and 3 is Automatic", [kept_as("quality=%d\r\n" % k) for k in (0, 1, 2, 3)] == [0, 1, 2, 3])
+check("a value that is not known changes nothing", kept_as("quality=4\r\n") == 3 and kept_as("quality=-1\r\n") == 3, S.quality)
+def asked_for(quality, **k):
+    S.quality = quality; p = C.create_string_buffer(1300); lib.jelly_stream(None, C.byref(Item(id=b"x", **k)), 0, b"s", p, 1300)
+    q = urllib.parse.parse_qs(p.value.decode().partition("?")[2]); return [q[n][0] for n in ("videoBitRate", "maxWidth", "audioBitRate") if n in q]
+got = [asked_for(q, playable=1, lower=l) for q, l in ((0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (2, 1))]
+check("the stream's address asks for it: 700 kbps, 1.5 and 3 Mbps; Automatic 1.5 Mbps, or 700 kbps a step down; a fixed one knows no steps",
+      [g[:2] for g in got] == [["700000", "480"], ["1500000", "736"], ["3000000", "736"], ["1500000", "736"], ["700000", "480"], ["3000000", "736"]], got)
+check("a song is asked for the same whatever it is", [asked_for(q, playable=2, lower=l) for q, l in ((0, 0), (2, 0), (3, 0), (3, 1))] == [["192000"]] * 4); S.quality = 3
 
 print("---- addresses")
 def parse(t): x = Server(); return lib.server_parse(C.byref(x), t.encode()) and (x.tls, x.host.decode(), x.port, x.base.decode())

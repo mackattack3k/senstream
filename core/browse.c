@@ -158,7 +158,7 @@ static int open_item(const item *i, const row *r, int index)
 static void set(int which, int by)
 {
   int *v[] = { &g_set.check, &g_set.quality, &g_set.sound_lang, &g_set.sub_lang, &g_set.autoplay, &g_set.delay, &g_set.drive_video, &g_set.update_check };
-  static const int count[] = { 2, 3, LANG_COUNT, LANG_COUNT, 2, 0, 2, 2 };
+  static const int count[] = { 2, QUALITY_AUTO + 1, LANG_COUNT, LANG_COUNT, 2, 0, 2, 2 };
   if (which == 5) { int d = *v[5] + 25 * by; if (d >= -300 && d <= 500) *v[5] = d; }
   else *v[which] = (*v[which] + by + count[which]) % count[which];
   settings_save(); settings_tell();
@@ -569,7 +569,7 @@ static float set_row(int which, float y, const char *name, const char *value, in
 }
 static void show_settings(float top, float bottom)
 {
-  static const char *const quality[3] = { "700 kbps", "1.5 Mbps", "3 Mbps" };
+  static const char *const quality[] = { "700 kbps", "1.5 Mbps", "3 Mbps", "Automatic" };
   static float most;
   char t[40], who[260];
   clip_to(px, top, pw, bottom - top);

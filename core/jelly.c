@@ -2,14 +2,14 @@
 #include "jelly.h"
 
 /* ---- settings ---- */
-settings g_set = { "", "", "", "", "", 1, 1, 0, 0, 1, 0, 0, 1, "" };
+settings g_set = { "", "", "", "", "", 1, QUALITY_AUTO, 0, 0, 1, 0, 0, 1, "" };
 const language LANGS[LANG_COUNT] = { { "", "", "" }, { "Swedish", "swe", "sv" }, { "English", "eng", "en" }, { "Norwegian", "nor", "nob" }, { "Danish", "dan", "da" },
   { "Finnish", "fin", "fi" }, { "German", "ger", "deu" }, { "French", "fre", "fra" }, { "Spanish", "spa", "es" }, { "Italian", "ita", "it" } };
 static const struct { const char *name; char *to; int cap; } texts[] = { { "address", g_set.address, sizeof g_set.address }, { "token", g_set.token, sizeof g_set.token },
   { "user", g_set.user, sizeof g_set.user }, { "name", g_set.name, sizeof g_set.name }, { "device", g_set.device, sizeof g_set.device },
   { "skip_update", g_set.skip_update, sizeof g_set.skip_update } };
 static const struct { const char *name; int *to, from, most; } numbers[] = { { "check_certificate", &g_set.check, 0, 1 },
-  { "quality", &g_set.quality, 0, 2 }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
+  { "quality", &g_set.quality, 0, QUALITY_AUTO }, { "sound_language", &g_set.sound_lang, 0, LANG_COUNT - 1 }, { "subtitles", &g_set.sub_lang, 0, LANG_COUNT - 1 },
   { "autoplay", &g_set.autoplay, 0, 1 }, { "sound_delay", &g_set.delay, -300, 500 }, { "update_check", &g_set.update_check, 0, 1 } };
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
 login g_others[OTHERS];
@@ -20,7 +20,7 @@ void settings_tell(void)
   server s;
   int ok = g_set.address[0] && server_parse(&s, g_set.address);
   os_log("[settings] server: %s, port %d, logged in %d, certificate check %d", !ok ? "none" : s.tls ? "https" : "http", ok ? s.port : 0, g_set.token[0] != 0, g_set.check);
-  os_log("[settings] quality %d of 0 to 2, sound language %s, subtitles %s, next episode by itself %d, picture held back %d ms", g_set.quality,
+  os_log("[settings] quality %d of 0 to 2 (3: automatic), sound language %s, subtitles %s, next episode by itself %d, picture held back %d ms", g_set.quality,
          g_set.sound_lang ? LANGS[g_set.sound_lang].code : "as it is", g_set.sub_lang ? LANGS[g_set.sub_lang].code : "none", g_set.autoplay, g_set.delay);
 }
 void settings_save(void)
@@ -585,7 +585,7 @@ static int find_stream(jv streams, const char *type, int lang)
 int jelly_stream(http *h, const item *i, u32 from, const char *session, char *path, int cap)
 {
   static const int rates[3] = { 700000, 1500000, 3000000 }, widths[3] = { 480, 736, 736 };
-  int n;
+  int n, quality = g_set.quality == QUALITY_AUTO ? i->lower ? 0 : 1 : g_set.quality;
   char ticks[16];
   fmt(ticks, sizeof ticks, from ? "%u0000" : "0", from);
   if (i->playable == 2) {
@@ -594,7 +594,7 @@ int jelly_stream(http *h, const item *i, u32 from, const char *session, char *pa
   }
   n = fmt(path, cap, "/Videos/%s/stream.ts?static=false&mediaSourceId=%s&deviceId=%s&playSessionId=%s&videoCodec=h264&audioCodec=mp3&maxWidth=%d&maxHeight=832&videoBitRate=%d"
           "&audioBitRate=128000&audioSampleRate=48000&maxAudioChannels=2&transcodingMaxAudioChannels=2&profile=main&level=31&maxFramerate=30&startTimeTicks=%s"
-          "&allowVideoStreamCopy=false&allowAudioStreamCopy=false&context=Streaming", i->id, i->id, g_set.device, session, widths[g_set.quality], rates[g_set.quality], ticks);
+          "&allowVideoStreamCopy=false&allowAudioStreamCopy=false&context=Streaming", i->id, i->id, g_set.device, session, widths[quality], rates[quality], ticks);
   int sound = i->pick_sound > 0 ? i->pick_sound - 1 : -1, sub = i->pick_subs > 0 ? i->pick_subs - 1 : -1;
   int by_lang = (!i->pick_sound && g_set.sound_lang) || (!i->pick_subs && g_set.sub_lang);
   if (by_lang) {                                       /* the film's streams, for the language of the settings */

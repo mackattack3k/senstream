@@ -201,8 +201,10 @@ static void story(const char *server_, const char *name, const char *pass)
     if (n % 4 == 3) { swipe(400, 300, 400, 900); swipe(400, 300, 400, 900); run_ms(2500); }
   }
   check("the settings open every time, 40 times", opened == 40); printf("      %d of 40\n", opened);
-  tap(H_SETTINGS, -1, -1); run_ms(100); tap(H_SET, 1, -1); tap(H_MORE, 5, -1); tap(H_SET, 4, -1); check("settings change", g_set.quality == 2 && g_set.delay == 25 && !g_set.autoplay);
+  tap(H_SETTINGS, -1, -1); run_ms(100); check("video quality is Automatic at first", g_set.quality == QUALITY_AUTO);
+  tap(H_SET, 1, -1); check("then the lowest", g_set.quality == 0); tap(H_SET, 1, -1); tap(H_SET, 1, -1); tap(H_MORE, 5, -1); tap(H_SET, 4, -1); check("settings change", g_set.quality == 2 && g_set.delay == 25 && !g_set.autoplay);
   u32 n; char *file = (char *)os_load("settings.txt", &n); check("and are kept", strstr(file, "quality=2") && strstr(file, "sound_delay=25") && strstr(file, "autoplay=0")); os_free(file);
+  tap(H_SET, 1, -1); file = (char *)os_load("settings.txt", &n); check("after the highest comes Automatic, and is kept", g_set.quality == QUALITY_AUTO && strstr(file, "quality=3")); os_free(file);
   for (int i = 0; i < 40; i++) tap(H_MORE, 5, -1); check("up to 500 ms", g_set.delay == 500);
   check("video while driving is off at first", !g_set.drive_video); tap(H_SET, 6, -1); check("and can be turned on", g_set.drive_video == 1);
   file = (char *)os_load("settings.txt", &n); check("but is not kept, so a new start has it off", file && !strstr(file, "drive")); os_free(file);
