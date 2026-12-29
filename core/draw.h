@@ -17,6 +17,7 @@ typedef struct { float x, y, w, h; } rect;
 rect d_clip(rect r);                                   /* nothing is drawn outside; gives the one before */
 void d_box(float x, float y, float w, float h, float round, u32 rgb, float alpha);
 void d_triangle(float x, float y, float s, u32 rgb, float alpha);      /* pointing right (s below 0: left), around x, y */
+void d_back(float x, float y, float s, float thick, u32 rgb, float alpha);      /* the arrow to go back, "<": its tip at x, y, and s wide and up and down from there */
 void d_art(int slot, float aspect, float x, float y, float w, float h, float round, float alpha);      /* fills the place; what is too much of it is cut off */
 enum { SMALL, NORMAL, BIG };                           /* letters of 20, 26 and 40 */
 float d_width(int size, const char *s);

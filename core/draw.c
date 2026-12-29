@@ -156,6 +156,20 @@ void d_triangle(float x, float y, float s, u32 rgb, float alpha)
     points[count++] = k;
   }
 }
+void d_back(float x, float y, float s, float thick, u32 rgb, float alpha)
+{
+  static const u8 TURN[6] = { 0, 1, 2, 2, 1, 3 };
+  float k = 0.7071f, l = s * k + thick / 2, t = thick / 2;      /* two boxes with round ends, turned 45 degrees: half as long, half as thick */
+  if (count + 12 > CORNERS || alpha <= 0 || y - s - t < limit.y || y + s + t > limit.y + limit.h) return;
+  for (int i = 0; i < 12; i++) {
+    int n = TURN[i % 6];
+    float up = i < 6 ? -1 : 1, dx = n & 1 ? l : -l, dy = n & 2 ? t : -t;
+    corner c = { x + s / 2 + (dx - up * dy) * k, y + up * s / 2 + (up * dx + dy) * k, dx, dy, { 0 }, { l, t, t, 0 }, 0, 0 };
+    for (int j = 0; j < 3; j++) c.c[j] = (u8)((float)(rgb >> (16 - 8 * j) & 255) * alpha);
+    c.c[3] = (u8)(255 * alpha);
+    points[count++] = c;
+  }
+}
 void d_art(int slot, float aspect, float x, float y, float w, float h, float round, float alpha)
 {
   float all[4] = { 0, 0, 1, 1 }, want = w / h;

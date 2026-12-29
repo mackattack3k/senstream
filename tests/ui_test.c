@@ -58,6 +58,13 @@ static int has_code(void) { return login_state == LOGIN_CODE; }
 static int filled(void) { return depth && !stack[depth - 1]->busy && !home_next; }
 static int settled(void) { return !login_switching && (login_state == LOGIN_IN || login_state == LOGIN_NONE); }
 static page *top(void) { return stack[depth - 1]; }
+static int big_back(float w, float h)                  /* at least that big, and over nothing else that can be pressed */
+{
+  spot *b = find_spot(H_BACK, -1, -1);
+  if (!b || b->w < w || b->h < h) { printf("      %d x %d\n", b ? (int)b->w : 0, b ? (int)b->h : 0); return 0; }
+  for (spot *s = spots; s < spots + spot_count; s++) if (s != b && s->x < b->x + b->w && b->x < s->x + s->w && s->y < b->y + b->h && b->y < s->y + s->h) { printf("      over %d\n", s->id); return 0; }
+  return 1;
+}
 static void word(const char *s) { for (; *s; s++) { int upper = *s >= 'A' && *s <= 'Z', sign = !strchr("abcdefghijklmnopqrstuvwxyz1234567890.-/", *s | (upper ? 32 : 0)); if (upper) tap(H_KEY, K_SHIFT, -1); if (sign) tap(H_KEY, K_SIGNS, -1); if (*s == '-' || *s == '.' || *s == '/' || !sign || 1) tap(H_KEY, *s, -1); if (sign) tap(H_KEY, K_SIGNS, -1); } }
 
 static void story(const char *server_, const char *name, const char *pass)
@@ -149,6 +156,8 @@ static void story(const char *server_, const char *name, const char *pass)
   for (int n = 0; n < 10; n++) { tap(H_ALL, films, 0); if (depth != 2) { check("See all opens, every time", 0); break; } until(filled, 20000); run_ms(250); tap(H_BACK, -1, -1); if (depth != 1) { check("back, every time", 0); break; } run_ms(250); if (n == 9) check("See all and back, ten times", 1); }
   swipe(400, 400, 400, 900); run_ms(16); int d0 = depth; run_ms(1500); tap(H_ALL, films, 0); check("also after a swipe against the end", depth == d0 + 1); until(filled, 20000); run_ms(250);
   check("all films", top()->r[0].count == 8);
+  check("the button to go back is big on a page", big_back(160, 76));
+  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and in the small place", big_back(160, 60)); ui_place(10, 56, 748, 856, 0); run_ms(50);
   /* played: on a film the other tests do not use; the first one has a place to resume from */
   int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
   tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);
@@ -159,6 +168,8 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_CARD, 0, 0); check("a film's page", depth == 3 && top()->fill == FILL_MOVIE); until(filled, 20000); run_ms(250);
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
+  run_ms(200); check("the button to go back is big over a film", big_back(160, 110));
+  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and over a film in the small place", big_back(160, 110)); ui_place(10, 56, 748, 856, 0); run_ms(50);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
   tap(H_LATER, -1, -1); check("+30 s", fake.at == 30000); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); check("not before the beginning", fake.at == 0);
   fake.at = fake.length - 5000; run_ms(30); u32 end = fake.at; tap(H_LATER, -1, -1); check("not past the end", fake.at == end);
@@ -242,7 +253,11 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_USERS, -1, -1); run_ms(100); check("the name at the top leads to the users", users_open && find_spot(H_ADD_USER, -1, -1) && !find_spot(H_USER, -1, -1));
   tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
   check("Add User leads to the setup, with a way back", login_state == LOGIN_NONE && g_other_count == 1 && !g_set.token[0] && find_spot(H_CONNECT, -1, -1) && find_spot(H_CANCEL_ADD, -1, -1));
-  tap(H_CANCEL_ADD, -1, -1); until(settled, 5000); until(filled, 20000); run_ms(250);
+  login_switching = 1; run_ms(50); check("nothing of the setup can be pressed while the users change", !find_spot(H_CONNECT, -1, -1) && !find_spot(H_CANCEL_ADD, -1, -1)); login_switching = 0; run_ms(50);
+  spot off = *find_spot(H_CANCEL_ADD, -1, -1), con = *find_spot(H_CONNECT, -1, -1);      /* Connect at once, before a new picture is drawn */
+  does(ui_touch(0, (int)off.x + 20, (int)off.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)off.x + 20, (int)off.y + 20, t0));
+  does(ui_touch(0, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(60); does(ui_touch(1, (int)con.x + 20, (int)con.y + 20, t0)); run_ms(300);
+  until(settled, 5000); until(filled, 20000); run_ms(250);
   check("Cancel leads back to the one before", login_state == LOGIN_IN && str_eq(g_set.name, name) && str_eq(g_set.device, device) && !g_other_count && top()->fill == FILL_HOME && !top()->error[0]);
   tap(H_USERS, -1, -1); run_ms(100); tap(H_ADD_USER, -1, -1); until(settled, 5000); run_ms(100);
   tap(H_CONNECT, -1, -1); until(has_code, 20000); run_ms(50); tap(H_USE_PASSWORD, -1, -1); run_ms(50);
