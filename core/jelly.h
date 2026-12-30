@@ -17,7 +17,9 @@ typedef struct {
   int update_check;                                    /* 1: look for a newer version, and say so */
   char skip_update[16];                                /* the newer version that "Skip this version" was pressed for */
   int display;                                         /* 1: what plays is told to the driver display */
+  int backing;                                         /* what is paused while the car has the reversing camera on the screen: BACKING_... */
 } settings;
+enum { BACKING_NONE, BACKING_VIDEO, BACKING_ALL };
 #define QUALITY_AUTO 3                                 /* shown first, but stored last: 0 to 2 are in settings files already */
 extern settings g_set;
 /* the other people signed in on this unit; g_set has the one using it now */

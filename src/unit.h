@@ -34,6 +34,10 @@ void car_start(void);
 extern volatile int car_moving;                        /* 1: the car restricts the driver. 0 also before the car has said anything */
 void *qvi(const char *name);                           /* a function of QtVictoriaIF.dll */
 
+/* ---- camera.c ---- */
+void camera_start(void);
+extern volatile int car_covered;                       /* the car has something of its own on the screen, the reversing camera for one: another number each time, 0: nothing */
+
 /* ---- video.c: H.264 in, pictures out. A stream begins with video_start and ends with video_stop ---- */
 void video_check(void);                                /* at the start: did the last run end while the decoder was being opened? Then it is left alone */
 void video_dare(void);                                 /* until the user wants it all the same */

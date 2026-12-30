@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs build/pkg/Senstream.exe, the very file for the unit, in an ARM emulator, with real clips on a made-up USB stick.
 
-  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|server|tls|display>     one of the stories below; tests/run.py runs them all
+  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|backing|covered|server|tls|display>     one of the stories below; tests/run.py runs them all
   server, tls and display need JELLY, JELLY_USER and JELLY_PASSWORD in the environment: a Jellyfin made for testing, see README
   on the processor of an IHU 3.2; with CPU=A9 in the environment on that of a 3.0
   needs: pip install unicorn pillow; ffmpeg
@@ -224,6 +224,7 @@ Told = collections.namedtuple("Told", "at lines name size picture")      # what 
 
 
 class Car: sound_free, listener, hu, log, opened, writes, end, told, display = True, 0, 0, [], 0, [], 0, 0, []
+Car.mode, Car.asked_mode, shared, maps = 1, 0, {}, {}                      # the display's mode; the unit's named memories
 Car.memory = NEVER                                     # the largest piece that the unit gives
 class Gl: calls, bound, unit, blend, tex, shown, shapes, mix, first, size, quads, base, textures = {}, {}, 0, False, {}, [], 0, None, None, None, [], 0, 10
 
@@ -360,6 +361,12 @@ def on_call(_uc, at, _size, _):
         a, b = real(wstr(arg(0))), real(wstr(arg(1)))
         if os.path.exists(a) and not os.path.exists(b): os.rename(a, b); r = 1
     elif n == "GetLastError": r = last_error
+    elif n == "CreateFileMappingW":                      # only what the unit has made may be opened; nothing new may stay
+        assert arg(0) == 0xFFFFFFFF and arg(2) == 4
+        r = handle(None); maps[r] = shared.get(wstr(arg(5))); last_error = 183 if maps[r] else 0
+    elif n == "MapViewOfFile": assert arg(1) == 4, "only for reading"; r = maps[arg(0)]
+    elif n == "UnmapViewOfFile": assert arg(0) in shared.values(); r = 1
+    elif n.startswith("?GetMonitorMode"): assert current is not gui; r = Car.mode; Car.asked_mode += 1
     elif n == "GetModuleFileNameW": wput(arg(1), APP + "Senstream.exe"); r = len(APP) + 13
     # files
     elif n == "CreateFileW":
@@ -626,17 +633,28 @@ def place(state):
 
 def tap_on(s, last=False): tap(*map(int, where(s, last)))
 def tap(x, y): emit("finger(int,int,int)", 0, x, y); advance(80); emit("finger(int,int,int)", 1, x, y); advance(40)
-def car_button(code, kinds=(6, 7), repeated=0):
+def car_button(code, kinds=(6, 7), repeated=0, wait=40):
     """a button of the car, as the unit's Qt gives it to the window: 6 down, 7 up. What the app answers: 1, it was for us"""
     shell, r = links["events"], 0
     for kind in kinds: w32(SCRATCH + 192, kind, code, repeated); r = call(u32(u32(shell) + 4 * EVENT_FILTER), shell, 0, SCRATCH + 192) & 0xFF
-    advance(40); return r
+    advance(wait); return r
 
 
 PLAY, PREV, NEXT = 0x01000086, 0x01000082, 0x01000083
 
 
 def tell_car(who, slot, *a): call(u32(u32(who) + 4 * slot), who, *a)
+
+
+def unit_memory(name, n):
+    """as the unit makes it: its size first, then what a program gets to see. Returns the address of that"""
+    a = shared[name] = alloc(n + 4); w32(a, n); return a + 4
+
+
+def car_says(word, slow=0):
+    """HMIManager calls a function of the car's own Android Auto: written word by word over the call before; the memory keeps it"""
+    a = shared["UI_FUNCDB_QUEUE_FUNCTION_00"] + 4
+    for i, v in enumerate((0x210000, word)): w32(a + 16 + 4 * i, v); advance(slow)
 
 
 def the_log():
@@ -782,15 +800,64 @@ def story_taken():
     tell_car(Car.hu, 2, 0, 0); advance(200); tap(*MIDDLE4); check("standing it can", until(lambda: Decoder.log.count(("opened",)) == o + 1, 5000))
 
 
+def story_backing():
+    """the reversing camera comes up while a film plays: it waits, and goes on when the camera is gone"""
+    info = unit_memory("UI_FUNCDB_SHAREDINFO_MEMORY", 0x43C4); wput(info + 0x88, "ANDROIDAUTO"); w32(info + 0x80, 1)
+    q = unit_memory("UI_FUNCDB_QUEUE_FUNCTION_00", 0x2010); w32(q, 0x2000); w32(q + 16, 0x210000, 0)
+    Car.mode = 6; clip("a.ts", make_clip.PLAIN); start(4); advance(2500); tap_on(CLIP); check("a word from before the app was there is no news", until(lambda: len(Gl.shown) > 40, 9000), screen())
+    still = lambda: (advance(300), len(Gl.shown), advance(1000), len(Gl.shown))
+    waits = lambda: (lambda x: x[1] == x[3])(still())
+    goes = lambda: until(lambda k=len(Gl.shown): len(Gl.shown) > k + 20, 3000)
+    Car.mode = 1; advance(1000); car_says(4); check("the camera was up when the very first film began: that is not taken for the normal picture", until(lambda k=len(Gl.shown): len(Gl.shown) > k + 60, 9000), screen())
+    w32(q + 16, 0x210004, 0); advance(50); w32(q + 16, 0x210000); advance(1); w32(q + 20, 4); advance(100); check("a call that is still being written is not taken for a 0", goes())
+    car_says(0); t = now; a = len(Car.log); advance(100); check("R is chosen: the film waits before the camera is there, and says why", waits() and sees("Paused while backing") and Car.log[a][0] == "close", (screen(), Car.log[a:]))
+    Car.mode = 6; advance(9000); check("as long as the camera is up", waits())
+    Car.mode = 1; advance(4000); check("the display's mode is back, but the camera is still there until the car says so: seen in a car", waits())
+    car_says(4); check("and goes on by itself", goes() and not sees("while backing"), screen())
+    Car.mode = 6; check("R once more, without a word: the display's mode tells", waits()); Car.mode = 1; check("on again", goes())
+    car_says(1); check("no mode, but words", waits()); car_says(4); check("on again after a word too", goes())
+    tap(100, 200); tap(40, 100); advance(1500); tap_on(CLIP); check("the clip from the start, before it is at its end", goes())
+    car_says(0); advance(500); Car.mode = 6; advance(1000); Car.mode = 1; advance(20000); check("the word that it is over does not come", waits()); check("after half a minute it goes on without", until(lambda k=len(Gl.shown): len(Gl.shown) > k + 20, 15000)); car_says(4)
+    tap(100, 200); tap(*MIDDLE4); check("paused by hand", waits()); Car.mode = 6; advance(1500); Car.mode = 1; check("it stays paused after the camera", waits()); tap(*MIDDLE4); check("until play is pressed", goes())
+    tap(100, 200); tap(40, 100); advance(1500); tap_on(CLIP); check("and once more", goes())
+    Car.mode = 6; advance(1000); car_button(PLAY, wait=0); car_button(PLAY); advance(500); Car.mode = 1; check("play and pause pressed at once meanwhile: the pause is the driver's now", waits()); tap(*MIDDLE4); check("and play goes on", goes())
+    Car.mode = 6; advance(1000); Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); Car.mode = 1; check("another source took the sound meanwhile: it stays paused", waits()); Car.sound_free = True; tap(*MIDDLE4); goes()
+    tap(100, 200); tap(40, 100); advance(1500); tap_on(CLIP); check("the clip from the start", goes())      # it may be at its end by now
+    tell_car(Car.hu, 2, 3, 1); advance(1000); check("driving still ends it", sees("parked"), screen()); tell_car(Car.hu, 2, 0, 0)
+    tap(40, 100); advance(500); car_says(0); advance(500); tap_on(CLIP); check("a word while nothing played does not hold up the next film", until(lambda k=len(Gl.shown): len(Gl.shown) > k + 60, 9000), screen()); tap(100, 200); tap(40, 100); advance(500)
+    car_says(4); advance(500); car_says(0); Car.mode = 6; advance(500); tap_on(CLIP); advance(3000); check("a film that is started under the camera waits", waits(), screen()); Car.mode = 1; advance(2000); check("until the car says that it is over", waits()); car_says(4); check("then it plays", goes())
+    q1 = unit_memory("UI_FUNCDB_QUEUE_FUNCTION_01", 0x2010); w32(q1, 0x2000); w32(q1 + 16, 0x210000, 0); wput(info + 0x88 + 128, "ANDROIDAUTO"); w32(info + 0x80, 2); advance(2500); check("a 0 that is found late is no news by itself", goes())
+    Car.mode = 6; advance(1500); Car.mode = 1; advance(3000); check("but with the camera it is: the word that it is over is waited for", waits()); w32(q1 + 20, 4); check("and heard", goes()); tap(100, 200); tap(40, 100); advance(500)
+    check("nothing of it stays on the disk", not os.path.exists(os.path.join(DATA, "mode.try")))
+
+
+def story_covered():
+    """films that start while the reversing camera is up already, and the car's last word is an old one: its picture must not stay the normal one"""
+    info = unit_memory("UI_FUNCDB_SHAREDINFO_MEMORY", 0x43C4); wput(info + 0x88, "ANDROIDAUTO"); w32(info + 0x80, 1)
+    q = unit_memory("UI_FUNCDB_QUEUE_FUNCTION_00", 0x2010); w32(q, 0x2000); w32(q + 16, 0x210000, 4)
+    plays = lambda ms=5000: until(lambda k=len(Gl.shown): len(Gl.shown) > k + 20, ms)
+    waits = lambda: (advance(300), len(Gl.shown), advance(1000), len(Gl.shown))[1::2]
+    stands = lambda: (lambda x: x[0] == x[1])(waits())
+    again = lambda: (tap(100, 200), tap(40, 100), advance(1000), tap_on(CLIP))
+    Car.mode = 6; clip("a.ts", make_clip.PLAIN); start(4); advance(2500); tap_on(CLIP); check("a film starts under the camera, the last word is an old 4", plays(9000), screen())
+    Car.mode = 1; advance(1000); car_says(3); check("the next word that nothing covers makes it go on", plays(), screen())
+    Car.mode = 6; again(); advance(2000); Car.mode = 1; advance(1000); car_says(4); check("the same for the next film", plays(), screen())
+    Car.mode = 6; again(); advance(2000); car_says(3); advance(1500); Car.mode = 1; check("a word from before the display changed ends nothing: which picture is the camera's is not known, so it waits", stands()); tap(*MIDDLE4); check("until play is pressed", plays(), screen())
+    Car.mode = 1; again(); advance(2000); car_says(4); advance(1500); Car.mode = 6; advance(4000); check("nor does it let a film play behind the camera", stands()); Car.mode = 1; check("which goes on after it", plays(), screen())
+    car_says(0); advance(300); Car.mode = 6; advance(1500); check("a whole time in reverse: it waits", stands()); Car.mode = 1; advance(1500); check("until the word", stands()); car_says(4); check("and goes on", plays())
+    Car.mode = 6; again(); advance(2000); check("now the normal picture is known: a film under the camera waits", stands(), screen()); Car.mode = 1; check("and goes on after it", plays(), screen())
+
+
 def story_broken():
     """no stick; the closed unexpectedly in the decoder; it does not open; then it does"""
-    open(os.path.join(DATA, "decoder.try"), "w").write("1"); missing.add("?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ")
+    open(os.path.join(DATA, "decoder.try"), "w").write("1"); missing.add("?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ"); open(os.path.join(DATA, "mode.try"), "w").write("1")
     start(4); tap_on(CLIP); advance(300); check("after a run that ended there play only warns", sees("closed unexpectedly") and not Decoder.log, screen())
     tap(*MIDDLE4); advance(500); check("without a stick it says what is needed", sees("USB stick") and not Decoder.log, screen())
     clip("a.ts", make_clip.PLAIN); Car.memory = 3 << 20; tap(*MIDDLE4); advance(500); check("without memory for the smallest buffer it says so", sees("Not enough memory") and not Decoder.log, screen())
     Decoder.broken, Car.memory = 1, 8 << 20
     tap(*MIDDLE4); check("a decoder that does not open: the page says so, the sound goes on", until(lambda: sees("error decoding"), 9000) and until(lambda: len(Car.writes) > 100, 3000), screen())
     check("with half of the memory it plays, and the log says so", "gives only 7168 kB to fetch ahead into, not 14336" in the_log(), the_log()[-900:])
+    check("the display is not asked for its mode when the app ended there before", "its mode: it is left alone" in the_log() and not Car.asked_mode, Car.asked_mode)
     check("no marker stays behind", not os.path.exists(os.path.join(DATA, "decoder.try")))
     until(lambda: "to the end" in the_log(), 15000); advance(4000); Decoder.broken = 0; n = len(Gl.shown)
     if sees(CLIP): tap_on(CLIP)
@@ -1064,10 +1131,13 @@ def story_display():
     Car.sound_free = True; car_button(PLAY); advance(9000); check("the sound is back: told again, twice", [y.lines for y in told[k:]] == [song("Ö", 2)] * 2 and len(Front.asked) == 1, (brief(k), len(Front.asked)))
     k = len(told); car_button(PLAY); advance(6000); check("a pause changes nothing", len(told) == k, brief(k)); car_button(PLAY); advance(500)
 
+    quiet = lambda: Car.log[-1][0] == "close"
+    Car.mode = 6; advance(1500); check("music plays on while the reversing camera is up", not quiet(), Car.log[-1]); Car.mode = 1; advance(1500)
     print("---- the setting"); tap(40, 100); advance(500); tap(40, 100); advance(1200)
     tap(710, 94); until(lambda: sees("Show on driver display"), 5000); k = len(told); tap_on("Show on driver display"); advance(9000)
     check("turned off: cleared, twice", [(y.lines, y.picture) for y in told[k:]] == [(NOTHING, None)] * 2, brief(k))
-    k = len(told); tap_on("Show on driver display"); check("turned on: there again, with the cover it already has", until(lambda: len(told) > k, 5000) and told[k].lines[1] == "Fjordband" and told[k].picture == x[0].picture and len(Front.asked) == 1, brief(k)); tap(40, 100); advance(800)
+    k = len(told); tap_on("Show on driver display"); check("turned on: there again, with the cover it already has", until(lambda: len(told) > k, 5000) and told[k].lines[1] == "Fjordband" and told[k].picture == x[0].picture and len(Front.asked) == 1, brief(k))
+    tap_on("Pause when backing"); advance(300); Car.mode = 6; advance(1500); check("with All, music waits for the camera too", quiet(), Car.log[-1]); Car.mode = 1; advance(1500); check("and goes on", not quiet(), Car.log[-1]); tap(40, 100); advance(800)
 
     print("---- a slow server"); scroll_to("Road Trip"); tap_on("Road Trip"); until(lambda: sees("Track Å 1"), 9000); advance(400); k = len(told); tap_on("Track Ö 3"); until(lambda: since(k, song("Ö", 3)), 9000)
     Front.held = True; k = len(told); car_button(NEXT); check("the text does not wait for the cover for long", until(lambda: since(k, song("Å", 1)), 9000) and len(Front.asked) == 2 and not since(k, song("Å", 1), True), (brief(k), len(Front.asked)))
@@ -1107,6 +1177,6 @@ check("stacks: at most %d of %d kB in use on a thread" % max((u // 1024, r // 10
 log = the_log(); private = [w for w in ("a.ts", "b.ts") if w in log]
 check("no name of a film in the log", not private, private)
 errors = [l for l in log.splitlines() if "ERROR" in l]
-check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "server", "display") else True, errors[:5])
+check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "backing", "covered", "server", "display") else True, errors[:5])
 open(os.path.join(OUT, "view.log"), "w").write(log)
 sys.exit("%s: %d FAILED" % (STORY, len(fails)) if fails else 0)

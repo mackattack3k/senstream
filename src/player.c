@@ -379,8 +379,10 @@ void player_prev(void)
   os_unlock(LOCK_PLAY);
 }
 
+static int for_camera;                                 /* the pause is from backing(), and nobody has pressed anything since */
 void player_toggle(void)
 {
+  for_camera = 0;
   if (player_state == PLAYER_PLAYING) {
     base_ms = stream_ms();
     player_state = PLAYER_PAUSED;
@@ -429,6 +431,22 @@ static int step_down(void)
   return down;
 }
 
+/* the reversing camera is up: what plays behind it waits, and goes on by itself, unless play or pause was pressed meanwhile */
+static void backing(void)
+{
+  static int seen;                                     /* the car_covered that was dealt with */
+  int c = car_covered;
+  if (player_state != PLAYER_PAUSED) for_camera = 0;
+  if (c && c != seen && player_state == PLAYER_PLAYING) {
+    seen = c;
+    if (g_set.backing != BACKING_ALL && (g_set.backing == BACKING_NONE || !film())) return;
+    player_toggle();
+    text = "Paused while backing.";
+    for_camera = 1;
+  }
+  if (!c && for_camera) { for_camera = 0; if (silent || sound_ours()) player_toggle(); }      /* another source may have taken the sound */
+}
+
 void player_beat(void)
 {
   static const char *said = "";
@@ -436,6 +454,7 @@ void player_beat(void)
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
   if (held_back() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
+  backing();
   if (player_state != PLAYER_PLAYING) { dry = 0; return; }
   if (sound_state == SOUND_REFUSED && !silent) {
     if (film()) { to_silence("no sound: the ticks are the clock now"); sound_play(0); text = "No sound. The car is not allowing audio right now."; }
