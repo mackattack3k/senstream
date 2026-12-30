@@ -2,8 +2,8 @@
 """The next release, from the titles merged to main since the last one. Each title is a conventional commit: feat raises the minor
 number, fix and perf the patch, a ! after the type the major (the minor while it is 0.x). Other types make no release.
 
-    python tools/release.py [notes.md]      prints name=1.2.3 and number=N (nothing when there is no release yet), writes app.conf
-                                            and the notes; for .github/workflows/release-pr.yml"""
+    python tools/release.py [notes.md]      prints name=1.2.3 and number=N (nothing when there is no release yet), writes app.conf,
+                                            the changelog that Homebrew shows, and the notes; for .github/workflows/release-pr.yml"""
 import os
 import re
 import subprocess
@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(HERE, "ihu"))
 import manifest  # noqa: E402
 
 RAISES = {"feat": 1, "fix": 2, "perf": 2}               # 0 the major, 1 the minor, 2 the patch
+CHANGES = os.path.join(HERE, "pages", "0x000000E8", "CHANGELOG.md")      # what is new, on our page in Homebrew
 HEADS = (("Features", ("feat",)), ("Fixes", ("fix", "perf")))
 
 
@@ -44,6 +45,14 @@ def notes(titles):
         mine = [t for t in titles if kind(t) and (kind(t)[1] and head == "Features" or kind(t)[0] in types and not kind(t)[1])]      # a break is a feature
         if mine: out += ["### " + head, ""] + ["- " + re.sub(r"^\w+(\([^)]*\))?!?: ", "", t) for t in mine] + [""]
     return "\n".join(out)
+
+
+def changes(text, name, titles):
+    """the changelog with an entry for this version on top; one that is written by hand already stays as it is"""
+    if re.search(r"(?m)^## %s$" % re.escape(name), text): return text
+    lines = [re.sub(r"( \(#\d+\))+$", "", l) for l in notes(titles).splitlines() if l.startswith("- ")]      # without the numbers of the pull requests
+    top, found, rest = text.partition("\n## ")
+    return top.rstrip("\n") + "\n\n## %s\n\n" % name + "\n".join("- " + l[2:3].upper() + l[3:] for l in lines) + "\n" + found + rest
 
 
 def version_at(commit):
@@ -79,5 +88,7 @@ if __name__ == "__main__":
     number = int(conf["Version"]) + 1
     text = write(open(path, encoding="utf-8").read(), name, number)
     open(path, "w", encoding="utf-8").write(text)
+    log = changes(open(CHANGES, encoding="utf-8").read(), name, titles)
+    open(CHANGES, "w", encoding="utf-8").write(log)
     if len(sys.argv) == 2: open(sys.argv[1], "w", encoding="utf-8").write(notes(titles))
     print("name=%s\nnumber=%d" % (name, number))

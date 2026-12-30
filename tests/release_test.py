@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """tools/release.py: which version the titles merged since the last release give, and the notes of the release pull request.
-And spappstore.json, the list Homebrew's Discover page reads on main.
+And spappstore.json, the list Homebrew's Discover page reads on main, with our page there.
 
     .venv/bin/python tests/release_test.py"""
 import os
@@ -39,6 +39,10 @@ check("an indented version is written too", release.write("  Version = 2 ; n\n  
 try: release.write("Version = 2\n", "0.3.0", 3); check("app.conf without VersionName is refused", False)
 except SystemExit: check("app.conf without VersionName is refused", True)
 check("no notes without a feature or fix", release.notes(["docs: a", "chore: b"]) == "")
+log = "# Changelog\n\n## 0.4.0\n\n- Search\n"
+new = release.changes(log, "0.5.0", ["feat: play films (#63)", "docs: words (#64)", "fix(ui): Ö is typed (#65)"])
+check("the changelog gets the new version on top, without types and numbers", new == "# Changelog\n\n## 0.5.0\n\n- Play films\n- Ö is typed\n\n## 0.4.0\n\n- Search\n", new)
+check("an entry that is there already is left alone", release.changes(new, "0.5.0", ["feat: other words (#66)"]) == new)
 
 import subprocess, tempfile                                # a history where a commit edits the version line but not the version
 with tempfile.TemporaryDirectory() as d:
@@ -65,6 +69,22 @@ for a in apps.get("apps", []):
     check("%s %s in it names the file of that release" % (a["name"], a["version"]), a["url"].startswith("https://") and a["url"].endswith("/releases/download/v%s/%s_v%s.vbf" % (a["version"], a["name"], a["version"]))
           and a["size"] > 0 and re.fullmatch("[0-9a-f]{64}", a["sha256"]), a)
     if a["id"] == conf["PackageID"]: check("and is not newer than app.conf", a["versionCode"] <= int(conf["Version"]), a["versionCode"])
+HOME = "pages/0x000000E8/"                                # our page in Homebrew, and the files the list names. What it cannot show it leaves out without a word
+for a in apps.get("apps", []):
+    for f in (a.get("page"), a.get("changes")):
+        if f: check("%s, which the list names, is there" % f, os.path.isfile(os.path.join(release.HERE, f)))
+page = open(os.path.join(release.HERE, HOME, "README.md"), encoding="utf-8").read()
+shots = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", page)
+check("the page has 1 to 12 pictures", 1 <= len(shots) <= 12, shots)
+for p in shots:
+    f = os.path.normpath(os.path.join(release.HERE, HOME, p))
+    png = open(f, "rb").read() if os.path.isfile(f) else b""
+    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    # docs/screenshots, as the job homebrew in build.yml copies only that folder
+    check("%s can be shown" % p, p.startswith("../../docs/screenshots/") and png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) <= 1 << 20 and max(w, h) <= 2560 and w * h <= 3000000, (len(png), w, h))
+heads = re.findall(r"(?m)^## (.*)$", open(release.CHANGES, encoding="utf-8").read())
+check("the changelog has the version of app.conf", conf["VersionName"] in heads, heads)
+check("its newest version is first", heads == sorted(heads, key=lambda v: [int(x) for x in v.split(".")], reverse=True), heads)
 check("the README has the word Homebrew searches for", "spappstore" in open(os.path.join(release.HERE, "README.md"), encoding="utf-8").read())
 
 sys.exit(1 if fails else 0)

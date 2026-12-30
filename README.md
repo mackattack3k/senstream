@@ -19,11 +19,11 @@ From the preview on a Mac (`tools/preview.py`), which runs the same screens as t
 
 | Home | A film |
 |---|---|
-| <img src="docs/screenshots/home.png" width="360" alt="Home with Continue Watching, Next Up and Recently Added"> | <img src="docs/screenshots/film.png" width="360" alt="A film's page with Play and Mark played"> |
+| <img src="docs/screenshots/home.png" width="360" alt="Home with Continue Watching, Next Up and Recently Added"> | <img src="docs/screenshots/film.png" width="360" alt="A film's page with Resume and Mark played"> |
 | **Connect to your server** | **Sign in with a Quick Connect code** |
 | <img src="docs/screenshots/login.png" width="360" alt="Connect to Server with the on-screen keyboard"> | <img src="docs/screenshots/code.png" width="360" alt="A Quick Connect code to enter in Jellyfin on another device"> |
 | **Settings** | |
-| <img src="docs/screenshots/settings.png" width="360" alt="Settings: quality, languages, next episode, video delay"> | |
+| <img src="docs/screenshots/settings.png" width="360" alt="Settings: quality, languages, next episode, video delay, driver display"> | |
 
 ## How to install
 
@@ -128,6 +128,9 @@ was tested is published under Releases, with a checksum.
 
 The release is then added to `spappstore.json`, the list that Homebrew reads: at once on the branch `homebrew`, and on `main`, where
 Discover looks, by a pull request `chore: Senstream X.Y.Z in the Homebrew list on main`. Merge that one too.
+
+Senstream's page in Homebrew is `pages/0x000000E8`, with the pictures in `docs/screenshots`. The release pull request adds the new version to
+its `CHANGELOG.md`, from the titles. To say it in better words, put a `## X.Y.Z` of your own on main before that release: then it is left alone.
 
 ## Credits
 
