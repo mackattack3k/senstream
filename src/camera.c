@@ -123,7 +123,7 @@ static DWORD camera_thread(void *unused)
       looked = t;
       if (m != mode) { LOG("[camera] the display's mode is %d, it was %d", m, mode); mode = m; turned = t; }
       if (home < 0) home = m;
-      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = over && !sure && t - heard < 10000; said = word <= 1; since = t; covers(1, "the display's mode"); } }
+      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = 0; said = word <= 1; since = t; covers(1, "the display's mode"); } }
     }
     if (!busy) {                                       /* a word may have no end: nothing of it is left for the next film */
       if (car_covered) covers(0, "nothing plays");

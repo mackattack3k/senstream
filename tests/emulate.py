@@ -841,7 +841,8 @@ def story_covered():
     Car.mode = 6; clip("a.ts", make_clip.PLAIN); start(4); advance(2500); tap_on(CLIP); check("a film starts under the camera, the last word is an old 4", plays(9000), screen())
     Car.mode = 1; advance(1000); car_says(3); check("the next word that nothing covers makes it go on", plays(), screen())
     Car.mode = 6; again(); advance(2000); Car.mode = 1; advance(1000); car_says(4); check("the same for the next film", plays(), screen())
-    Car.mode = 6; again(); advance(2000); car_says(3); advance(1500); Car.mode = 1; check("the word comes before the display is back", plays(), screen())
+    Car.mode = 6; again(); advance(2000); car_says(3); advance(1500); Car.mode = 1; check("a word from before the display changed ends nothing: which picture is the camera's is not known, so it waits", stands()); tap(*MIDDLE4); check("until play is pressed", plays(), screen())
+    Car.mode = 1; again(); advance(2000); car_says(4); advance(1500); Car.mode = 6; advance(4000); check("nor does it let a film play behind the camera", stands()); Car.mode = 1; check("which goes on after it", plays(), screen())
     car_says(0); advance(300); Car.mode = 6; advance(1500); check("a whole time in reverse: it waits", stands()); Car.mode = 1; advance(1500); check("until the word", stands()); car_says(4); check("and goes on", plays())
     Car.mode = 6; again(); advance(2000); check("now the normal picture is known: a film under the camera waits", stands(), screen()); Car.mode = 1; check("and goes on after it", plays(), screen())
 
