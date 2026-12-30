@@ -13,7 +13,7 @@ item ui_queue[QUEUE_MOST];
 int ui_count, ui_at;
 u32 ui_from;
 
-static float px, py, pw, ph, free_y;                   /* free_y: above it a banner of the unit can lie over the small place, and may take the touches; else py */
+static float px, py, pw, ph, free_y;                   /* free_y: above it a press is for the unit, which folds the small place in: nothing to press there. Else py */
 static int tile;
 static volatile int moving = 1;
 static u32 now, gone;                                  /* this frame's time, and ms since the last one */
@@ -365,13 +365,13 @@ static void roll(float *at, float *v, float most)
 }
 
 #define HEADER_H (tile ? 60.0f : 76.0f)
-#define HEADER_Y (tile ? py + ph - HEADER_H : py)      /* in the small place it is at the bottom, where the touches are sure to come */
+#define ROOF (free_y - py >= 60)                       /* there is room for a title above the buttons */
 static void header(const char *title, int back)
 {
-  float h = HEADER_H, y = HEADER_Y, x = px + EDGE, cy = y + h / 2, right = px + pw - EDGE;
+  float h = HEADER_H, y = free_y, x = px + EDGE, cy = y + h / 2, right = px + pw - EDGE;
   clip_to(px, py, pw, ph);
-  d_box(px, y, pw, h, 0, BACK, 1);
-  if (tile) d_box(px, y, pw, 1, 0, LIFT, 1);
+  d_box(px, py, pw, y + h - py, 0, BACK, 1);
+  if (ROOF) d_text(BIG, x, y - 28, title[0] ? title : "Senstream", pw - 2 * EDGE, INK, 1);
   if (back) { back_button(y, h, cy, 1); x = px + TITLE_X; }
   if (tile) { hot(H_FULL, 0, 0, right - 44, y, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
   if (!settings_open) {                                /* three sliders */
@@ -390,10 +390,11 @@ static void header(const char *title, int back)
   if (!back && g_set.name[0]) {                        /* the home page says who is signed in, and leads to the others */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
+    if (ROOF) right = x + w;                           /* where the title is otherwise */
     float p = hot(H_USERS, 0, 0, right - w - 12, y, w + 24, h);
     d_text(SMALL, right - w, cy + 7, g_set.name, 220, p > 0 ? BLUE : DIM, 1); right -= w + 16;
   }
-  d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
+  if (!ROOF) d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
 }
 
 static const float CARD_W[3] = { 160, 160, 288 }, CARD_H[3] = { 240, 160, 162 };
@@ -785,7 +786,7 @@ static void show_player(rect *film)
   else { d_box(px, py, pw, 110, 0, 0, 0.55f * a); d_box(px, py + ph - 120, pw, 120, 0, 0, 0.55f * a); }
 
   back_button(free_y, 110, free_y + 46, a);
-  if (!pl.sound_only) { d_text(NORMAL, px + TITLE_X, free_y + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, px + TITLE_X, free_y + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
+  if (!pl.sound_only) { float x = px + (ROOF ? EDGE : TITLE_X); d_text(NORMAL, x, py + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, x, py + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
   if (tile) { hot(H_FULL, 0, 0, px + pw - 100, free_y, 100, 84); full_sign(px + pw - EDGE - 20, free_y + 42, 1, a); }
   int ends = pl.length > 0;                            /* a test clip has no length: no going back and forth */
   if (ends && pl.show != SHOW_NOTHING) {
@@ -821,7 +822,7 @@ static void show_player(rect *film)
 }
 static float small_player(void)                        /* music goes on under the pages; gives where they end */
 {
-  float h = tile ? 66 : 84, y = (tile ? HEADER_Y : py + ph) - h, cy = y + h / 2;
+  float h = tile ? 66 : 84, y = py + ph - h, cy = y + h / 2;
   clip_to(px, py, pw, ph);
   hot(H_OPEN_PLAYER, 0, 0, px, y, pw, h);
   d_box(px, y, pw, h, 0, CARD, 1);
@@ -865,7 +866,7 @@ int ui_frame(u32 ticks, rect *film)
       if (home_next->loaded && depth) { home_next->y = stack[0]->y; throw_away(stack[0]); stack[0] = home_next; } else throw_away(home_next);
       home_next = 0;
     }
-    float top = tile ? py : py + HEADER_H, bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : tile ? HEADER_Y : py + ph;
+    float top = free_y + HEADER_H, bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : py + ph;
     page *p = depth ? stack[depth - 1] : 0;
     if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
     on_search = p && p->fill == FILL_SEARCH;

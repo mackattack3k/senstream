@@ -76,9 +76,9 @@ static int big_back(float w, float h)                  /* at least that big, and
   for (spot *s = spots; s < spots + spot_count; s++) if (s != b && s->x < b->x + b->w && b->x < s->x + s->w && s->y < b->y + b->h && b->y < s->y + s->h) { printf("      over %d\n", s->id); return 0; }
   return 1;
 }
-static int low_buttons(void)                           /* in the small place: all but the page itself is where no banner of the unit can be */
+static int low_buttons(void)                           /* in the small place: nothing to press where a press is for the unit */
 {
-  for (spot *s = spots; s < spots + spot_count; s++) if (s->id != H_CARD && s->id != H_ALL && s->y < 499) { printf("      %d is at %d\n", s->id, (int)s->y); return 0; }
+  for (spot *s = spots; s < spots + spot_count; s++) if (s->y < 499) { printf("      %d is at %d\n", s->id, (int)s->y); return 0; }
   return 1;
 }
 static void word(const char *s) { for (; *s; s++) { int upper = *s >= 'A' && *s <= 'Z', sign = !strchr("abcdefghijklmnopqrstuvwxyz1234567890.-/", *s | (upper ? 32 : 0)); if (upper) tap(H_KEY, K_SHIFT, -1); if (sign) tap(H_KEY, K_SIGNS, -1); if (*s == '-' || *s == '.' || *s == '/' || !sign || 1) tap(H_KEY, *s, -1); if (sign) tap(H_KEY, K_SIGNS, -1); } }
@@ -178,7 +178,7 @@ static void story(const char *server_, const char *name, const char *pass)
   check("all films", top()->r[0].count == 8);
   check("the button to go back is big on a page", big_back(160, 76));
   ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("and in the small place", big_back(160, 60));
-  { spot *c = find_spot(H_CARD, 0, 0); check("the page there begins at the top, and its buttons are below the banner", c && c->y < 400 && low_buttons()); }
+  { spot *c = find_spot(H_CARD, 0, 0); check("nothing there is to be pressed in the part that is the unit's", c && low_buttons()); }
   ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
   /* played: on a film the other tests do not use; the first one has a place to resume from */
   int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
@@ -216,8 +216,8 @@ static void story(const char *server_, const char *name, const char *pass)
   land(H_BACK, -1, -1); run_ms(300); slide(0, 300); slide(0, -200); check("a finger that went back does not scroll the next page", depth == 1 && top()->y == down); lift(); until(filled, 20000); run_ms(600); home = top(); check("home is where it was left", down > 100 && home->y == down);
   tap(H_CARD, album, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 1);
   check("a song brings the whole album", ui_count == 3 && ui_at == 1 && fake.sound_only); tap(H_NEXT, -1, -1); check("the next one, then no more", ui_at == 2 && !fake.next); run_ms(50); check("no button for more", !find_spot(H_NEXT, -1, -1));
-  ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("in the small place the song's buttons are below the banner", low_buttons()); tap(H_BACK, -1, -1); run_ms(50);
-  { spot *m = find_spot(H_OPEN_PLAYER, -1, -1), *b = find_spot(H_BACK, -1, -1); check("and under the pages it is right above the title", m && b && m->y + m->h == b->y && m->y >= 499); }
+  ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("in the small place a song's buttons are below the unit's part", low_buttons()); tap(H_BACK, -1, -1); run_ms(50);
+  { spot *m = find_spot(H_OPEN_PLAYER, -1, -1), *b = find_spot(H_BACK, -1, -1); check("and under the pages it is at the bottom", m && b && m->y + m->h == 896 && low_buttons()); }
   tap(H_OPEN_PLAYER, -1, -1); run_ms(300); ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
   tap(H_BACK, -1, -1); check("music goes on under the pages", fake.show == SHOW_PAUSE && !player_open); run_ms(50); tap(H_TOGGLE, -1, -1); check("and is paused there", fake.show == SHOW_PLAY); land(H_OPEN_PLAYER, -1, -1); check("and opened again", player_open); run_ms(300);
   spot *under = find_spot(H_BAR, -1, -1); was_at = fake.at; check("the finger that opened it is on the time bar now, and does not move it", under && fy > under->y && fy < under->y + under->h && slide(100, 0) == UI_NOTHING && bar_at < 0 && lift() == UI_NOTHING && fake.at == was_at); tap(H_STOP, -1, -1); check("and stopped", fake.show == SHOW_NOTHING); run_ms(300);

@@ -97,7 +97,7 @@ public:
   PlayerShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
     : QObject(0), view(v), sysui(ui), timer(0), ticks(0),
       changing(false), allowed(false), loaded(false),
-      frames(0), blank(0), described(0), beat(0), free_y(0), told_keys(0), pressed(0), last()
+      frames(0), blank(0), described(0), beat(0), told_keys(0), pressed(0), last()
   {
   }
 
@@ -150,7 +150,6 @@ public:
   void onTouch(void **a)
   {
     if (!a || !a[1] || !a[2] || !a[3]) return;
-    if (*(int *)a[1] == 0 && *(int *)a[3] < free_y) LOG("[view] a touch at %d,%d, where a banner of the unit can be", *(int *)a[2], *(int *)a[3]);
     int what = ui_touch(*(int *)a[1], *(int *)a[2], *(int *)a[3], GetTickCount());
     if (what == UI_TOGGLE) player_toggle();
     if (what == UI_START) player_play(ui_queue, ui_count, ui_at, ui_from);
@@ -243,12 +242,11 @@ private:
     if (QObject *page = reinterpret_cast<QObject *>(view->rootObject())) page->setProperty(name, QVariant(v));
   }
 
-  /* in the small place a banner of the unit can cover the upper part; there is a button for the full screen, which is the user's to ask for */
+  /* in the small place the upper part is the unit's: a press there folds the app in, so there is only something to look at; there is a button for the full screen, which is the user's to ask for */
   void place()
   {
     int top = last.layoutState == 3 && last.secondaryY > last.y && last.secondaryY < last.y + last.height - 100 ? last.secondaryY : last.y;
-    put("safeX", last.x); put("safeY", last.y); put("safeWidth", last.width); put("safeHeight", last.height);
-    free_y = top;
+    put("safeX", last.x); put("safeY", last.y); put("safeWidth", last.width); put("safeHeight", last.height); put("freeY", top);
     ui_place(last.x, last.y, last.width, last.height, top, last.layoutState == 3);
     view->quickWindow()->update();
   }
@@ -309,7 +307,6 @@ private:
   bool changing, allowed, loaded;
   unsigned frames, blank;
   int described, beat;                                 /* described: what the tile was given last. 0 nothing yet, 1 name and picture, 2 cleared */
-  int free_y;                                          /* see place() */
   int told_keys, pressed;                              /* pressed: the key whose press was told */
   SystemUI_LayoutInfo last;
 };

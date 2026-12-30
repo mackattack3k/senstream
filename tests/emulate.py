@@ -778,14 +778,12 @@ def story_film():
     """clips as Jellyfin makes them; both places, pause"""
     times, first, pcm = clip("b.ts", make_clip.FILM); clip("a.ts", make_clip.PLAIN); open(os.path.join(STICK, "._a.ts"), "w").close()
     start(3)
-    check("the page knows its place", [props[k] for k in ("safeX", "safeY", "safeWidth", "safeHeight")] == [8, 320, 748, 576], props)
+    check("the page knows its place, and which part of it is for the unit", [props[k] for k in ("safeX", "safeY", "safeWidth", "safeHeight", "freeY")] == [8, 320, 748, 576, 499], props)
     check("it asks for the full screen, and leaves OpenGL as it was", sees("Open in full screen") and not Gl.blend and Gl.mix == (7, 7, 7, 7), screen())
-    tap(100, 600); check("a touch beside the button does nothing", not full_asked and not Decoder.log and "a touch at" not in the_log())
-    tap(100, 400)
+    tap(100, 600); check("a touch beside the button does nothing", not full_asked and not Decoder.log)
     x, y = map(int, where("Full screen", True)); emit("finger(int,int,int)", 0, x, y); check("the button for the full screen asks the unit for it as the finger lands", len(full_asked) == 1)
     place(4); emit("finger(int,int,int)", 1, x, y); advance(100); check("the finger is lifted after the change: the window stayed, and nothing is pressed", "[view] window hidden" not in the_log() and len(full_asked) == 1 and not Decoder.log, the_log()[-900:])
-    update_checked(); check("a touch where a banner of the unit can be is written down", the_log().count("a touch at 100,400, where a banner") == 1, the_log()[-600:])
-    check("nothing else goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
+    update_checked(); check("nothing else goes online before the user connects", sees("Connect to Server") and not Net.calls and not Net.permits, Net.calls)
     tap_on(CLIP); check("play: the first clip by name", until(lambda: len(Gl.shown) > 20, 9000) and "clip 1 of 2" in the_log(), the_log()[-1500:])
     l, t, _, _, r_, _, _, _, _, b = Gl.size[:10]
     check("the driver display has the clip, without the name of its file", Car.display and {(*x.lines, x.name) for x in Car.display} == {("Senstream", "", "", "Test clip", "")}, Car.display)
