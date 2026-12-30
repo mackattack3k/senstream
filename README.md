@@ -138,3 +138,5 @@ Discover looks, by a pull request `chore: Senstream X.Y.Z in the Homebrew list o
 - [Jellyfin](https://jellyfin.org), the server it plays from
 
 Everything in full, with licences: [THIRD-PARTY.md](THIRD-PARTY.md). Senstream is under the [GPL 3.0](LICENSE).
+
+Who has helped with Senstream: [CONTRIBUTORS.md](CONTRIBUTORS.md).
