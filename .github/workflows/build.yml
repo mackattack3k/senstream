@@ -141,7 +141,7 @@ jobs:
           else git switch -q --orphan homebrew && tool init . --name "Senstream" && printf 'upload/\n' > .gitignore; fi
           vbf=$(ls ../car/*.vbf)
           tool add . "$vbf" --url "https://github.com/$REPO/releases/download/$TAG/$(basename "$vbf")" --version "${TAG#v}" --author mackattack3k \
-            --summary "Films, shows and music from your own Jellyfin server. Films play while parked." --ihu 3.2
+            --summary "Films, shows and music from your own Jellyfin server. Films play while parked." --ihu 3.0,3.2
           rm -rf pages docs && git checkout -q "$GITHUB_SHA" -- pages docs/screenshots # the page of the app, as it is in this release
           tool page . Senstream --page pages/0x000000E8/README.md --changes pages/0x000000E8/CHANGELOG.md
           for i in 1 2 3 4 5 6; do tool check . && break; [ "$i" = 6 ] && exit 1; sleep 20; done # the release's file may take a moment to be served

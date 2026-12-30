@@ -1,12 +1,12 @@
 # Senstream, a Jellyfin client
 
-Films, shows and music from your own Jellyfin server, on the full screen of Volvo Sensus head units with software 3.2, and on trial 3.0.
+Films, shows and music from your own Jellyfin server, on the full screen of Volvo Sensus head units with software 3.0 and 3.2.
 Films play while parked; music plays on while you drive. It is an app of its own and changes nothing in the car's system.
 
 > [!CAUTION]
 > **Installing unofficial software can permanently damage your car's head unit.** This software is provided as is, with no warranty. You use it entirely at your own risk, and the authors accept no responsibility for any damage.
 >
-> **It is for the IHU 3.2. The 3.0 is on trial:** films have played in one car with it, a Volvo S90. A whole film and other cars are not tried.
+> **It is for the IHU 3.0 and 3.2.** Each is tried in one car so far.
 >
 > Apps have full access to the head unit. Only install apps from people you trust.
 
@@ -27,7 +27,7 @@ From the preview on a Mac (`tools/preview.py`), which runs the same screens as t
 
 ## How to install
 
-You need a Sensus **IHU 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
+You need a Sensus **IHU 3.0 or 3.2** with [Homebrew](https://github.com/aaayd/SPAppstore) 0.1.16 or later, and a Jellyfin server that the car can reach
 over the internet. HTTPS on port 443 works best ([Internet](#internet)).
 
 **Through Homebrew:** in the car, open Homebrew, then **Repositories**, **Discover**, and add Senstream. If it is not listed there, choose
@@ -62,8 +62,7 @@ Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues
 - Films only play while parked. A setting allows them while driving too; it is marked dangerous, is written to the log, and is off again at every start.
 - A button for the full screen in the small place on the home screen, both while browsing and over a film.
 
-All of it passes in the emulator against a real Jellyfin 12.4. In a car with an IHU 3.2 it installs and opens; that first try found two bugs
-(missed keys, a too big icon), both fixed. Playing in a car is not tried yet. Live TV and books are left out.
+All of it passes in the emulator against a real Jellyfin 12.4. Live TV and books are left out for now.
 What is planned is in the [issues](https://github.com/mackattack3k/senstream/issues).
 On an IHU 3.2 it uses the unit's decoder (`libomxr_core.dll`). A 3.0 has none, so there the app's own does it on the processor (FFmpeg's, `src/own.c`).
 If that is too slow it leaves out pictures and the sound goes on; a lower video quality in the settings helps.

@@ -30,7 +30,7 @@ Park, open Senstream and go to full screen. Type the address of your server and 
 - Live TV and books are left out for now
 
 > [!NOTE]
-> It is for the IHU 3.2. The 3.0 is on trial: films have played in one car with it, a Volvo S90. A whole film and other cars are not tried.
+> It is for the IHU 3.0 and 3.2.
 
 > [!WARNING]
 > Unofficial software can permanently damage the head unit. You use it at your own risk.
