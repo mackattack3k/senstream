@@ -61,6 +61,7 @@ with tempfile.TemporaryDirectory() as d:
     release.HERE = here
 
 import json, re                                           # what Homebrew needs to show us and to take the download
+from PIL import Image
 try: apps = json.load(open(os.path.join(release.HERE, "spappstore.json"), encoding="utf-8"))
 except OSError as e: apps = {"error": str(e)}
 check("spappstore.json is on main and may be found", apps.get("format") == 1 and apps.get("discoverable", True) is True and apps.get("apps"), apps)
@@ -73,15 +74,19 @@ HOME = "pages/0x000000E8/"                                # our page in Homebrew
 for a in apps.get("apps", []):
     for f in (a.get("page"), a.get("changes")):
         if f: check("%s, which the list names, is there" % f, os.path.isfile(os.path.join(release.HERE, f)))
+def size(f):
+    """(width, height) of a PNG that can be read to its end, or None"""
+    try:
+        with Image.open(f, formats=["PNG"]) as im: im.load(); return im.size
+    except (OSError, SyntaxError, ValueError): return None          # Pillow says a broken PNG in any of these ways
 page = open(os.path.join(release.HERE, HOME, "README.md"), encoding="utf-8").read()
 shots = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", page)
 check("the page has 1 to 12 pictures", 1 <= len(shots) <= 12, shots)
 for p in shots:
     f = os.path.normpath(os.path.join(release.HERE, HOME, p))
-    png = open(f, "rb").read() if os.path.isfile(f) else b""
-    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    wh = size(f)
     # docs/screenshots, as the job homebrew in build.yml copies only that folder
-    check("%s can be shown" % p, p.startswith("../../docs/screenshots/") and png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) <= 1 << 20 and max(w, h) <= 2560 and w * h <= 3000000, (len(png), w, h))
+    check("%s can be shown" % p, p.startswith("../../docs/screenshots/") and wh is not None and os.path.getsize(f) <= 1 << 20 and max(wh) <= 2560 and wh[0] * wh[1] <= 3000000, wh)
 heads = re.findall(r"(?m)^## (.*)$", open(release.CHANGES, encoding="utf-8").read())
 check("the changelog has the version of app.conf", conf["VersionName"] in heads, heads)
 check("its newest version is first", heads == sorted(heads, key=lambda v: [int(x) for x in v.split(".")], reverse=True), heads)
