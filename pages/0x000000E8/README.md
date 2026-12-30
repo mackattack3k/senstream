@@ -23,12 +23,11 @@ Park, open Senstream and go to full screen. Type the address of your server and 
 
 ## Good to know
 
-- You need a Jellyfin server that the car can reach over the internet. HTTPS on port 443 works best
-- Video uses about 300 MB to 1.4 GB of data per hour
+- You need a Jellyfin server that the car can reach over the internet
 - Films play only while parked. A setting allows them while driving, which is dangerous. It is off again at every start
-- A film pauses while the reversing camera is up. Tried in one car
+- A film pauses while the reversing camera is up
 - The login is kept in the app's folder, where other apps can read it. Log out before you give the car away
-- Live TV and books are left out
+- Live TV and books are left out for now
 
 > [!NOTE]
 > It is for the IHU 3.2. The 3.0 is on trial: films have played in one car with it, a Volvo S90. A whole film and other cars are not tried.
