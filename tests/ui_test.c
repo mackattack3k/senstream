@@ -35,7 +35,7 @@ static int does(int what)
 {
   if (what == UI_START) begin();
   if (what == UI_STOP) fake.show = SHOW_NOTHING;
-  if (what == UI_FULL) ui_place(10, 56, 748, 856, 0);
+  if (what == UI_FULL) ui_place(10, 56, 748, 856, 56, 0);
   if (what == UI_TOGGLE) fake.show = fake.show == SHOW_PAUSE ? SHOW_PLAY : SHOW_PAUSE;
   if (what == UI_SEEK) fake.at = ui_from;
   if (what == UI_NEXT && ui_at + 1 < ui_count) { ui_at++; ui_from = 0; begin(); }
@@ -76,12 +76,17 @@ static int big_back(float w, float h)                  /* at least that big, and
   for (spot *s = spots; s < spots + spot_count; s++) if (s != b && s->x < b->x + b->w && b->x < s->x + s->w && s->y < b->y + b->h && b->y < s->y + s->h) { printf("      over %d\n", s->id); return 0; }
   return 1;
 }
+static int low_buttons(void)                           /* in the small place: all but the page itself is where no banner of the unit can be */
+{
+  for (spot *s = spots; s < spots + spot_count; s++) if (s->id != H_CARD && s->id != H_ALL && s->y < 499) { printf("      %d is at %d\n", s->id, (int)s->y); return 0; }
+  return 1;
+}
 static void word(const char *s) { for (; *s; s++) { int upper = *s >= 'A' && *s <= 'Z', sign = !strchr("abcdefghijklmnopqrstuvwxyz1234567890.-/", *s | (upper ? 32 : 0)); if (upper) tap(H_KEY, K_SHIFT, -1); if (sign) tap(H_KEY, K_SIGNS, -1); if (*s == '-' || *s == '.' || *s == '/' || !sign || 1) tap(H_KEY, *s, -1); if (sign) tap(H_KEY, K_SIGNS, -1); } }
 
 static void story(const char *server_, const char *name, const char *pass)
 {
   int cap;
-  ui_place(8, 499, 748, 397, 1); run_ms(50);
+  ui_place(8, 320, 748, 576, 499, 1); run_ms(50);
   check("in the small place there is only the way to the full screen", find_spot(H_FULL, -1, -1) && spot_count == 1);
   check("full screen is asked for as the finger lands", land(H_FULL, -1, -1) == UI_FULL); run_ms(300);
   check("and lifting it presses nothing on the setup that is there now", lift() == UI_NOTHING && login_state == LOGIN_NONE && g_set.check && !fake.show); run_ms(50);
@@ -112,9 +117,9 @@ static void story(const char *server_, const char *name, const char *pass)
       does(i == 0 ? ui_touch(1, -1000, -1000, t0) : i == 1 ? ui_touch(1, ex, ey, t0) : ui_touch(1, ax, ay, t0)); run_ms(30);
       check(i == 0 ? "a touch the screen cancels on an accent leaves the letter" : i == 1 ? "so does one that is lifted back on the key" : "one lifted on an accent types it, also without a move before", str_eq(field_text(&cap), i < 2 ? "e" : "\xC3\xA8"));
       tap(H_KEY, K_DELETE, -1); }
-    does(ui_touch(0, ex, ey, t0)); run_ms(500); float was_y = held.y; ui_place(10, 56, 748, 700, 0); run_ms(50); e = *find_spot(H_KEY, 'e', -1);
+    does(ui_touch(0, ex, ey, t0)); run_ms(500); float was_y = held.y; ui_place(10, 56, 748, 700, 56, 0); run_ms(50); e = *find_spot(H_KEY, 'e', -1);
     check("the accents follow their key when the page changes its size", held.open && held.y != was_y && held.y == e.y - held.h - 6);
-    does(ui_touch(1, -1000, -1000, t0)); ui_place(10, 56, 748, 856, 0); run_ms(50); tap(H_KEY, K_DELETE, -1);
+    does(ui_touch(1, -1000, -1000, t0)); ui_place(10, 56, 748, 856, 56, 0); run_ms(50); tap(H_KEY, K_DELETE, -1);
     tap(H_KEY, K_SHIFT, -1); e = *find_spot(H_KEY, 'E', -1); does(ui_touch(0, (int)(e.x + e.w / 2), (int)(e.y + e.h / 2), t0)); run_ms(500);
     does(ui_touch(2, (int)(held.x + held.w / 2), (int)(held.y + held.h / 2), t0)); run_ms(30); does(ui_touch(1, (int)(held.x + held.w / 2), (int)(held.y + held.h / 2), t0)); run_ms(30);
     check("with Shift, the accents are capitals", str_eq(field_text(&cap), "\xC3\x89") && !shift); while (field_text(&cap)[0]) tap(H_KEY, K_DELETE, -1); }
@@ -172,7 +177,9 @@ static void story(const char *server_, const char *name, const char *pass)
   swipe(400, 400, 400, 900); run_ms(16); int d0 = depth; run_ms(1500); tap(H_ALL, films, 0); check("also after a swipe against the end", depth == d0 + 1); until(filled, 20000); run_ms(250);
   check("all films", top()->r[0].count == 8);
   check("the button to go back is big on a page", big_back(160, 76));
-  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and in the small place", big_back(160, 60)); ui_place(10, 56, 748, 856, 0); run_ms(50);
+  ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("and in the small place", big_back(160, 60));
+  { spot *c = find_spot(H_CARD, 0, 0); check("the page there begins at the top, and its buttons are below the banner", c && c->y < 400 && low_buttons()); }
+  ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
   /* played: on a film the other tests do not use; the first one has a place to resume from */
   int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
   tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);
@@ -189,7 +196,7 @@ static void story(const char *server_, const char *name, const char *pass)
   /* a film */
   tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1); check("play begins the film from the start", started == s0 + 1 && ui_count == 1 && ui_from == 0 && player_open);
   run_ms(200); check("the button to go back is big over a film", big_back(160, 110));
-  ui_place(8, 499, 748, 397, 1); run_ms(50); check("and over a film in the small place", big_back(160, 110)); ui_place(10, 56, 748, 856, 0); run_ms(50);
+  ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("and over a film in the small place", big_back(160, 110) && low_buttons()); ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
   run_ms(4200); check("the controls go by themselves", !ui_moving()); s0 = fake.show; tap_at(384, 484); check("the first touch only brings them back", fake.show == s0); tap(H_TOGGLE, -1, -1); check("then the button pauses", fake.show == SHOW_PLAY); tap(H_TOGGLE, -1, -1);
   run_ms(4200); fx = 384; fy = 484; int t1 = does(ui_touch(0, 384, 484, t0)); run_ms(300); check("with the controls hidden, the button that comes under the finger is not pressed", t1 == UI_NOTHING && find_spot(H_TOGGLE, -1, -1) && lift() == UI_NOTHING && fake.show == SHOW_PAUSE);
   check("then it pauses as the finger lands", land(H_TOGGLE, -1, -1) == UI_TOGGLE && fake.show == SHOW_PLAY); run_ms(100); check("and lifting does not go on again", lift() == UI_NOTHING && fake.show == SHOW_PLAY);
@@ -209,6 +216,9 @@ static void story(const char *server_, const char *name, const char *pass)
   land(H_BACK, -1, -1); run_ms(300); slide(0, 300); slide(0, -200); check("a finger that went back does not scroll the next page", depth == 1 && top()->y == down); lift(); until(filled, 20000); run_ms(600); home = top(); check("home is where it was left", down > 100 && home->y == down);
   tap(H_CARD, album, 0); until(filled, 20000); run_ms(250); tap(H_CARD, 0, 1);
   check("a song brings the whole album", ui_count == 3 && ui_at == 1 && fake.sound_only); tap(H_NEXT, -1, -1); check("the next one, then no more", ui_at == 2 && !fake.next); run_ms(50); check("no button for more", !find_spot(H_NEXT, -1, -1));
+  ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("in the small place the song's buttons are below the banner", low_buttons()); tap(H_BACK, -1, -1); run_ms(50);
+  { spot *m = find_spot(H_OPEN_PLAYER, -1, -1), *b = find_spot(H_BACK, -1, -1); check("and under the pages it is right above the title", m && b && m->y + m->h == b->y && m->y >= 499); }
+  tap(H_OPEN_PLAYER, -1, -1); run_ms(300); ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
   tap(H_BACK, -1, -1); check("music goes on under the pages", fake.show == SHOW_PAUSE && !player_open); run_ms(50); tap(H_TOGGLE, -1, -1); check("and is paused there", fake.show == SHOW_PLAY); land(H_OPEN_PLAYER, -1, -1); check("and opened again", player_open); run_ms(300);
   spot *under = find_spot(H_BAR, -1, -1); was_at = fake.at; check("the finger that opened it is on the time bar now, and does not move it", under && fy > under->y && fy < under->y + under->h && slide(100, 0) == UI_NOTHING && bar_at < 0 && lift() == UI_NOTHING && fake.at == was_at); tap(H_STOP, -1, -1); check("and stopped", fake.show == SHOW_NOTHING); run_ms(300);
   /* a playlist */
@@ -326,14 +336,14 @@ static void monkey(unsigned seed)
 {
   srand(seed); staying = 1;
   u32 end = os_ticks() + 25000; int touches = 0, opened = 0, played = 0;
-  ui_place(10, 56, 748, 856, 0);
+  ui_place(10, 56, 748, 856, 56, 0);
   while ((int)(end - os_ticks()) > 0) {
     int x = rand() % 768, y = rand() % 1024, k = rand() % 100;
     if (k < 55) { spot *s = spot_count ? &spots[rand() % spot_count] : 0; if (s && s->id != H_LOGOUT && s->id != H_PLAYED && s->id != H_USE_PASSWORD && s->id != H_OTHER && s->id != H_ADD_USER) tap_at(s->x + s->w / 2, s->y + s->h / 2); }
     else if (k < 60) tap_at((float)x, (float)y);
     else if (k < 88) swipe((float)x, (float)y, (float)(rand() % 768), (float)(rand() % 1024));
-    else if (k < 91) { ui_place(8, 499, 748, 397, 1); run_ms(50); }
-    else if (k < 94) { ui_place(10, 56, 748, 856, 0); run_ms(50); }
+    else if (k < 91) { ui_place(8, 320, 748, 576, 499, 1); run_ms(50); }
+    else if (k < 94) { ui_place(10, 56, 748, 856, 56, 0); run_ms(50); }
     else if (k < 96) fake.show = rand() % 4;
     else if (k < 97) does(ui_touch(rand() % 3, -1000, 5000, t0));
     else if (k < 98) os_sleep(60);                     /* lets the pages come */

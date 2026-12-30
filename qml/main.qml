@@ -10,7 +10,6 @@ Item {
     property int safeY: 0
     property int safeWidth: 0
     property int safeHeight: 0
-    property int freeY: 0                         // above it a banner of the unit covers the app
     signal finger(int kind, int x, int y)         // 0 down, 1 up, 2 moved
 
     Rectangle {
@@ -18,7 +17,7 @@ Item {
         color: "#0b0d12"
     }
     MouseArea {
-        x: plane.safeX; y: plane.freeY; width: plane.safeWidth; height: plane.safeY + plane.safeHeight - plane.freeY
+        x: plane.safeX; y: plane.safeY; width: plane.safeWidth; height: plane.safeHeight
         onPressed: plane.finger(0, x + mouse.x, y + mouse.y)
         onPositionChanged: plane.finger(2, x + mouse.x, y + mouse.y)
         onReleased: plane.finger(1, x + mouse.x, y + mouse.y)

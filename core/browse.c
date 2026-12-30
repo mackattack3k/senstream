@@ -13,7 +13,7 @@ item ui_queue[QUEUE_MOST];
 int ui_count, ui_at;
 u32 ui_from;
 
-static float px, py, pw, ph;
+static float px, py, pw, ph, free_y;                   /* free_y: above it a banner of the unit can lie over the small place, and may take the touches; else py */
 static int tile;
 static volatile int moving = 1;
 static u32 now, gone;                                  /* this frame's time, and ms since the last one */
@@ -344,7 +344,7 @@ static void round_button(int id, float cx, float cy, float r, float a)
 }
 #define BACK_W 160.0f                                  /* wide, to be hit with the arm stretched out; it reaches over the title, which cannot be pressed */
 #define TITLE_X (EDGE + 60)                            /* where a title begins beside it */
-static void back_button(float h, float cy, float a) { float p = hot(H_BACK, 0, 0, px, py, BACK_W, h); d_back(px + EDGE + 4, cy, 19, 7, p > 0 ? BLUE : INK, a); }
+static void back_button(float y, float h, float cy, float a) { float p = hot(H_BACK, 0, 0, px, y, BACK_W, h); d_back(px + EDGE + 4, cy, 19, 7, p > 0 ? BLUE : INK, a); }
 static void dots(float cx, float cy, float a)
 {
   int t = (int)(now / 250 % 3);
@@ -364,21 +364,24 @@ static void roll(float *at, float *v, float most)
   if (*at > most) { *at = most; *v = 0; }
 }
 
-static float header(const char *title, int back)       /* gives where the page begins */
+#define HEADER_H (tile ? 60.0f : 76.0f)
+#define HEADER_Y (tile ? py + ph - HEADER_H : py)      /* in the small place it is at the bottom, where the touches are sure to come */
+static void header(const char *title, int back)
 {
-  float h = tile ? 60 : 76, x = px + EDGE, cy = py + h / 2, right = px + pw - EDGE;
+  float h = HEADER_H, y = HEADER_Y, x = px + EDGE, cy = y + h / 2, right = px + pw - EDGE;
   clip_to(px, py, pw, ph);
-  d_box(px, py, pw, h, 0, BACK, 1);
-  if (back) { back_button(h, cy, 1); x = px + TITLE_X; }
-  if (tile) { hot(H_FULL, 0, 0, right - 44, py, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
+  d_box(px, y, pw, h, 0, BACK, 1);
+  if (tile) d_box(px, y, pw, 1, 0, LIFT, 1);
+  if (back) { back_button(y, h, cy, 1); x = px + TITLE_X; }
+  if (tile) { hot(H_FULL, 0, 0, right - 44, y, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
   if (!settings_open) {                                /* three sliders */
-    float p = hot(H_SETTINGS, 0, 0, right - 50, py, 62, h);
+    float p = hot(H_SETTINGS, 0, 0, right - 50, y, 62, h);
     static const float KNOB[3] = { 20, 8, 15 };
-    for (int i = 0; i < 3; i++) { float y = cy + (float)(i - 1) * 10; d_box(right - 38, y - 1.5f, 32, 3, 1.5f, p > 0 ? BLUE : INK, 0.9f); d_box(right - 38 + KNOB[i], y - 4.5f, 9, 9, 4.5f, p > 0 ? BLUE : INK, 1); }
+    for (int i = 0; i < 3; i++) { float ly = cy + (float)(i - 1) * 10; d_box(right - 38, ly - 1.5f, 32, 3, 1.5f, p > 0 ? BLUE : INK, 0.9f); d_box(right - 38 + KNOB[i], ly - 4.5f, 9, 9, 4.5f, p > 0 ? BLUE : INK, 1); }
     right -= 64;
   }
   if (!settings_open && !on_search && !tile) {         /* a ring with a handle; not in the small place, which has no room for the keyboard */
-    float p = hot(H_SEARCH, 0, 0, right - 50, py, 58, h);
+    float p = hot(H_SEARCH, 0, 0, right - 50, y, 58, h);
     u32 ink = p > 0 ? BLUE : INK;
     d_box(right - 38, cy - 15, 24, 24, 12, ink, 1); d_box(right - 34.5f, cy - 11.5f, 17, 17, 8.5f, BACK, 1);
     for (int i = 0; i < 4; i++) d_box(right - 18 + (float)i * 2.5f, cy + 5 + (float)i * 2.5f, 5, 5, 2.5f, ink, 1);
@@ -387,11 +390,10 @@ static float header(const char *title, int back)       /* gives where the page b
   if (!back && g_set.name[0]) {                        /* the home page says who is signed in, and leads to the others */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
-    float p = hot(H_USERS, 0, 0, right - w - 12, py, w + 24, h);
+    float p = hot(H_USERS, 0, 0, right - w - 12, y, w + 24, h);
     d_text(SMALL, right - w, cy + 7, g_set.name, 220, p > 0 ? BLUE : DIM, 1); right -= w + 16;
   }
   d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
-  return py + h;
 }
 
 static const float CARD_W[3] = { 160, 160, 288 }, CARD_H[3] = { 240, 160, 162 };
@@ -698,9 +700,9 @@ static void set_up(void)
   clip_to(px, py, pw, ph);
   if (!tile && g_other_count && !g_set.token[0]) button(H_CANCEL_ADD, 0, px + pw - EDGE - 160, py + 12, 160, 56, "Cancel", 0);      /* another one is signed in */
   if (tile) {
-    centred(BIG, cx, py + 120, "Senstream", w, INK, 1);
-    centred(NORMAL, cx, py + 170, "Open in full screen to set up.", w, DIM, 1);
-    button(H_FULL, 0, cx - 130, py + 215, 260, 64, "Full screen", 1);
+    centred(BIG, cx, free_y + 120, "Senstream", w, INK, 1);
+    centred(NORMAL, cx, free_y + 170, "Open in full screen to set up.", w, DIM, 1);
+    button(H_FULL, 0, cx - 130, free_y + 215, 260, 64, "Full screen", 1);
     return;
   }
   if (state == LOGIN_CODE) {
@@ -762,7 +764,7 @@ static void show_player(rect *film)
 {
   static float seen;
   int film_on = !pl.sound_only && pl.show != SHOW_NOTHING, stay = !film_on || pl.show != SHOW_PAUSE || now - touched < 3000 || bar_at >= 0;
-  float cx = px + pw / 2, cy = py + ph / 2, a;
+  float cx = px + pw / 2, cy = (free_y + py + ph) / 2, a;                          /* the picture has the whole place, the buttons are in the free part of it */
   clip_to(px, py, pw, ph);
   seen = to(seen, stay ? 1 : 0, 90);
   if (film_on && pl.show == SHOW_PAUSE && stay) moving = 1;      /* until they go */
@@ -770,7 +772,7 @@ static void show_player(rect *film)
   if (film_on) { film->x = px; film->y = py; film->w = pw; film->h = ph; }
   if (a <= 0) return;
   if (pl.sound_only) {
-    float s = tile ? 150 : 300, y = tile ? py + 66 : py + 110;
+    float s = tile ? 150 : 300, y = !tile ? py + 110 : free_y - py > s ? (py + free_y - s) / 2 : free_y + 66;      /* nothing to press on the cover: it goes above the buttons */
     u32 since;
     float aspect;
     int art = art_get(&pl.now, SHAPE_SQUARE, now, &since, &aspect);
@@ -779,11 +781,12 @@ static void show_player(rect *film)
     else { if (art >= 0) d_art(art, aspect, cx - s / 2, y, s, s, 14, 1); else d_box(cx - s / 2, y, s, s, 14, CARD, 1);
       centred(BIG, cx, y + s + 60, pl.now.name, pw - 80, INK, 1); centred(NORMAL, cx, y + s + 98, pl.now.sub, pw - 80, DIM, 1); }
     cy = tile ? py + ph - 130 : py + ph - 220;
-  } else { d_box(px, py, pw, 110, 0, 0, 0.55f * a); d_box(px, py + ph - 120, pw, 120, 0, 0, 0.55f * a); }
+  } else if (tile) d_box(px, py, pw, ph, 0, 0, 0.45f * a);
+  else { d_box(px, py, pw, 110, 0, 0, 0.55f * a); d_box(px, py + ph - 120, pw, 120, 0, 0, 0.55f * a); }
 
-  back_button(110, py + 46, a);
-  if (!pl.sound_only) { d_text(NORMAL, px + TITLE_X, py + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, px + TITLE_X, py + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
-  if (tile) { hot(H_FULL, 0, 0, px + pw - 100, py, 100, 84); full_sign(px + pw - EDGE - 20, py + 42, 1, a); }
+  back_button(free_y, 110, free_y + 46, a);
+  if (!pl.sound_only) { d_text(NORMAL, px + TITLE_X, free_y + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, px + TITLE_X, free_y + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
+  if (tile) { hot(H_FULL, 0, 0, px + pw - 100, free_y, 100, 84); full_sign(px + pw - EDGE - 20, free_y + 42, 1, a); }
   int ends = pl.length > 0;                            /* a test clip has no length: no going back and forth */
   if (ends && pl.show != SHOW_NOTHING) {
     round_button(H_EARLIER, cx - 130, cy, 40, a); centred(SMALL, cx - 130, cy + 7, "\xE2\x88\x92""10 s", 80, INK, a);
@@ -818,7 +821,7 @@ static void show_player(rect *film)
 }
 static float small_player(void)                        /* music goes on under the pages; gives where they end */
 {
-  float h = tile ? 66 : 84, y = py + ph - h, cy = y + h / 2;
+  float h = tile ? 66 : 84, y = (tile ? HEADER_Y : py + ph) - h, cy = y + h / 2;
   clip_to(px, py, pw, ph);
   hot(H_OPEN_PLAYER, 0, 0, px, y, pw, h);
   d_box(px, y, pw, h, 0, CARD, 1);
@@ -862,14 +865,14 @@ int ui_frame(u32 ticks, rect *film)
       if (home_next->loaded && depth) { home_next->y = stack[0]->y; throw_away(stack[0]); stack[0] = home_next; } else throw_away(home_next);
       home_next = 0;
     }
-    float bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : py + ph;
+    float top = tile ? py : py + HEADER_H, bottom = pl.show != SHOW_NOTHING && pl.sound_only ? small_player() : tile ? HEADER_Y : py + ph;
     page *p = depth ? stack[depth - 1] : 0;
     if (p && p->busy) moving = 1;                        /* what comes has to be drawn, also when nothing else moves by then */
     on_search = p && p->fill == FILL_SEARCH;
-    if (settings_open) show_settings(py + (tile ? 60 : 76), bottom);
-    else if (users_open) show_users(py + (tile ? 60 : 76), bottom);
-    else if (on_search) show_search(p, py + (tile ? 60 : 76), bottom);
-    else if (p) show_page(p, py + (tile ? 60 : 76), bottom);
+    if (settings_open) show_settings(top, bottom);
+    else if (users_open) show_users(top, bottom);
+    else if (on_search) show_search(p, top, bottom);
+    else if (p) show_page(p, top, bottom);
     header(settings_open ? "Settings" : users_open ? "Users" : on_search ? "Search" : p && depth > 1 && p->fill == FILL_GRID ? p->about.name : depth > 1 ? "" : "Senstream", settings_open || users_open || depth > 1);
   }
   os_unlock(LOCK_UI);
@@ -885,7 +888,7 @@ int ui_moving(void)
   return fresh;
 }
 
-void ui_place(int x, int y, int w, int h, int small) { os_lock(LOCK_UI); px = (float)x; py = (float)y; pw = (float)w; ph = (float)h; tile = small; touched = now; moving = 1; os_unlock(LOCK_UI); }
+void ui_place(int x, int y, int w, int h, int from, int small) { os_lock(LOCK_UI); px = (float)x; py = (float)y; pw = (float)w; ph = (float)h; free_y = (float)from; tile = small; touched = now; moving = 1; os_unlock(LOCK_UI); }
 
 void ui_playing(const ui_player *p)
 {

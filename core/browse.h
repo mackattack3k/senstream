@@ -8,7 +8,8 @@ extern "C" {
 
 /* ---- the window's thread ---- */
 void ui_start(void);                                   /* after settings_load */
-void ui_place(int x, int y, int w, int h, int tile);   /* where the app may draw; tile: the small place, with a button for the full screen */
+/* where the app may draw; free_y: above it a banner of the unit can lie over it, else y; tile: the small place, with a button for the full screen */
+void ui_place(int x, int y, int w, int h, int free_y, int tile);
 /* kind 0: down, 1: up, 2: moved. Gives what the rest of the app has to do */
 enum { UI_NOTHING, UI_TOGGLE, UI_FULL, UI_START, UI_STOP, UI_SEEK, UI_NEXT, UI_CLIP };
 int ui_touch(int kind, int x, int y, u32 ticks);

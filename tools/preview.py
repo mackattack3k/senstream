@@ -113,8 +113,8 @@ lib.settings_load(); lib.jelly_start(); lib.art_start(); lib.ui_start()
 
 def place(state):
     x, y, w, h, top = (8, 320, 748, 576, 499) if state == 3 else (10, 56, 748, 856, 56)
-    for k, v in dict(safeX=x, safeY=y, safeWidth=w, safeHeight=h, freeY=top).items(): root.setProperty(k, v)
-    lib.ui_place(x, top, w, y + h - top, int(state == 3))
+    for k, v in dict(safeX=x, safeY=y, safeWidth=w, safeHeight=h).items(): root.setProperty(k, v)
+    lib.ui_place(x, y, w, h, top, int(state == 3))
     view.update()
 
 
