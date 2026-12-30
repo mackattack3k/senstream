@@ -27,7 +27,7 @@ static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endors
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
   H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
-  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_NOTHING };
+  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_ROW_BACK, H_ROW_ON, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; int scrolls; } spot;      /* scrolls: it lies on a page that scrolls */
 static spot spots[260];
 static int spot_count;
@@ -55,6 +55,7 @@ static float to(float a, float b, float ms)            /* on its way from a to b
 /* ---- the finger, and what it moves ---- */
 static struct { float y0, y1; row *r; float most; } bands[ROWS];
 static int band_count;
+static struct { row *r; float x; } going;              /* a row on its way to x, after a press on its arrows */
 static float page_most;                                /* how far the page can go */
 static float set_y, set_v;                             /* the settings' */
 static float *scroll_y = &set_y, *scroll_v = &set_v;
@@ -71,7 +72,7 @@ static void throw_away(page *p)
 {
   if (!p) return;
   memset(&finger, 0, sizeof finger);                   /* nothing may go on pointing into it */
-  band_count = 0; scroll_y = &set_y; scroll_v = &set_v;
+  band_count = 0; scroll_y = &set_y; scroll_v = &set_v; going.r = 0;
   p->dropped = 1;
   if (!p->busy) { page_free(p); return; }
   for (int i = 0; i < 8; i++) if (!trash[i]) { trash[i] = p; return; }      /* with none free it is never given back: small, and rare */
@@ -172,7 +173,18 @@ static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H
   [H_USE_PASSWORD] = "use a password", [H_USE_CODE] = "use a code", [H_OTHER] = "other server", [H_SET] = "a setting", [H_LESS] = "a setting, less", [H_MORE] = "a setting, more", [H_LOGOUT] = "log out",
   [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
   [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding", [H_TRACK] = "a track", [H_PLAYED] = "played", [H_SHUFFLE] = "shuffle",
-  [H_UPDATE_OK] = "update: later", [H_UPDATE_SKIP] = "update: skip this version" };
+  [H_UPDATE_OK] = "update: later", [H_UPDATE_SKIP] = "update: skip this version",
+  [H_ROW_BACK] = "a row, back", [H_ROW_ON] = "a row, on" };
+#define CARD_GAP 16.0f
+static const float CARD_W[3] = { 160, 160, 288 }, CARD_H[3] = { 240, 160, 162 };
+static float row_most(const row *r) { float most = (float)r->count * (CARD_W[r->shape] + CARD_GAP) - CARD_GAP - (pw - 2 * EDGE); return most > 0 ? most : 0; }
+static void row_step(row *r, int by)                   /* on by as many whole cards as there is room for, and one begins at the edge */
+{
+  float step = CARD_W[r->shape] + CARD_GAP, most = row_most(r), from = going.r == r ? going.x : r->x;
+  int n = (int)((pw - 2 * EDGE + CARD_GAP) / step), at = (int)(from / step + (by > 0 ? 0.01f : 0.99f)) + by * (n > 0 ? n : 1);
+  float x = (float)at * step;
+  going.r = r; going.x = x < 0 ? 0 : x > most ? most : x; r->v = 0;
+}
 static int act(const spot *s)
 {
   if (s->id > 0 && s->id <= H_NOTHING && PRESSED[s->id]) os_log("[ui] pressed: %s (%d, %d), %d pages deep%s", PRESSED[s->id], s->a, s->b, depth, player_open ? ", in the player" : settings_open ? ", in the settings" : users_open ? ", in the users" : "");
@@ -192,6 +204,7 @@ static int act(const spot *s)
     break;
   case H_CARD: if (p && !(p->busy && !p->loaded) && s->a < p->rows && s->b < p->r[s->a].count) return open_item(&p->r[s->a].items[s->b], &p->r[s->a], s->b); break;
   case H_ALL: if (p && s->a < p->rows) { item l; memset(&l, 0, sizeof l); l.type = T_FOLDER; str_copy(l.id, sizeof l.id, p->r[s->a].parent); str_copy(l.name, sizeof l.name, p->r[s->a].title); l.number = p->r[s->a].shape; open_page(FILL_GRID, &l); } break;
+  case H_ROW_BACK: case H_ROW_ON: if (p && s->a < p->rows) row_step(&p->r[s->a], s->id == H_ROW_ON ? 1 : -1); break;
   case H_AGAIN: if (p && !p->busy) { int f = p->fill; item a = p->about; throw_away(p); depth--; open_page(f, &a); } break;
   case H_PLAY: if (p) return start_picked(p, p->about.at); break;
   case H_PLAY_START: if (p) return start_picked(p, 0); break;
@@ -269,7 +282,7 @@ static int touch(int kind, float x, float y, u32 ticks)
     int flying = *scroll_v > 60 || *scroll_v < -60;
     memset(&finger, 0, sizeof finger);
     finger.on = 1; finger.x = finger.lx = x; finger.y = finger.ly = y; finger.t = ticks;
-    for (int i = 0; i < band_count; i++) if (y >= bands[i].y0 && y < bands[i].y1) { finger.r = bands[i].r; finger.most = bands[i].most; if (finger.r->v > 60 || finger.r->v < -60) flying = 1; finger.r->v = 0; }
+    for (int i = 0; i < band_count; i++) if (y >= bands[i].y0 && y < bands[i].y1) { finger.r = bands[i].r; finger.most = bands[i].most; if (finger.r->v > 60 || finger.r->v < -60 || going.r == finger.r) flying = 1; finger.r->v = 0; going.r = 0; }
     *scroll_v = 0;
     pressed.id = H_NONE; press = 0;
     touched = ticks;
@@ -364,14 +377,26 @@ static void roll(float *at, float *v, float most)
   if (*at > most) { *at = most; *v = 0; }
 }
 
+/* the song that plays: its cover, and beside it what it is. room: what the letters may take */
+static void song(float y, float s, float room)
+{
+  u32 since;
+  float aspect, x = px + EDGE + s + 24;
+  int art = art_get(&pl.now, SHAPE_SQUARE, now, &since, &aspect);
+  if (art >= 0) d_art(art, aspect, px + EDGE, y, s, s, 12, 1); else d_box(px + EDGE, y, s, s, 12, CARD, 1);
+  d_text(NORMAL, x, y + 40, pl.now.name, room, INK, 1); d_text(SMALL, x, y + 72, pl.now.sub, room, DIM, 1);
+}
 #define HEADER_H (tile ? 60.0f : 76.0f)
-#define ROOF (free_y - py >= 60)                       /* there is room for a title above the buttons */
+#define ROOF (free_y - py >= 60)                       /* there is a part above the buttons, with nothing to press: the song that plays, else the app's name */
 static void header(const char *title, int back)
 {
   float h = HEADER_H, y = free_y, x = px + EDGE, cy = y + h / 2, right = px + pw - EDGE;
   clip_to(px, py, pw, ph);
   d_box(px, py, pw, y + h - py, 0, BACK, 1);
-  if (ROOF) d_text(BIG, x, y - 28, title[0] ? title : "Senstream", pw - 2 * EDGE, INK, 1);
+  if (ROOF) {
+    if (pl.show != SHOW_NOTHING && pl.sound_only) { float s = y - py - 24; song(py + 16, s, pw - 2 * EDGE - s - 24); }
+    else centred(HUGE_NAME, px + pw / 2, (py + y) / 2 + 35, "Senstream", pw - 2 * EDGE, INK, 1);
+  }
   if (back) { back_button(y, h, cy, 1); x = px + TITLE_X; }
   if (tile) { hot(H_FULL, 0, 0, right - 44, y, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
   if (!settings_open) {                                /* three sliders */
@@ -390,14 +415,13 @@ static void header(const char *title, int back)
   if (!back && g_set.name[0]) {                        /* the home page says who is signed in, and leads to the others */
     float w = d_width(SMALL, g_set.name);
     if (w > 220) w = 220;
-    if (ROOF) right = x + w;                           /* where the title is otherwise */
+    if (ROOF) right = x + w;                           /* where the title is otherwise: the name is above */
     float p = hot(H_USERS, 0, 0, right - w - 12, y, w + 24, h);
     d_text(SMALL, right - w, cy + 7, g_set.name, 220, p > 0 ? BLUE : DIM, 1); right -= w + 16;
   }
-  if (!ROOF) d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
+  if (!ROOF || back) d_text(back ? NORMAL : BIG, x, cy + (back ? 9 : 14), title, right - x - 10, INK, 1);
 }
 
-static const float CARD_W[3] = { 160, 160, 288 }, CARD_H[3] = { 240, 160, 162 };
 static void picture(const item *i, int shape, float x, float y, float w, float h, float a)
 {
   u32 since;
@@ -552,11 +576,19 @@ static void show_page(page *p, float top, float bottom)
     fmt(title, sizeof title, p->fill == FILL_HOME && r->parent[0] ? "Recently Added in %s" : "%s", r->title);
     d_text(NORMAL, px + EDGE, y + 32, title, pw - 240, INK, 1);
     if (r->parent[0]) { float q = hot(H_ALL, k, 0, px + pw - 150, y, 150, 50); d_text(SMALL, px + pw - EDGE - d_width(SMALL, "See all \xE2\x80\xBA"), y + 31, "See all \xE2\x80\xBA", 140, q > 0 ? INK : BLUE, 1); }
+    float most = row_most(r);
+    if (tile && most > 0) for (int i = 0; i < 2; i++) {      /* there the unit takes a swipe to the side for itself, and shows its next pane */
+      float ax = px + pw - 150 - 144 + (float)i * 72, to_ = going.r == r ? going.x : r->x;
+      int more = i ? to_ < most - 1 : to_ > 1;
+      float q = more ? hot(i ? H_ROW_ON : H_ROW_BACK, k, 0, ax, y - 8, 72, 58) : 0;
+      d_box(ax + 6, y - 1, 60, 44, 22, q > 0 ? 0x3A4356 : LIFT, more ? 1 : 0.4f);
+      d_triangle(ax + 36, y + 21, i ? 10.0f : -10.0f, INK, more ? 1 : 0.25f);
+    }
     y += 50;
-    float most = (float)r->count * (w + 16) - 16 - (pw - 2 * EDGE);
     if (band_count < ROWS) { bands[band_count].y0 = y < view.y ? view.y : y; bands[band_count].y1 = y + h + 54; bands[band_count].r = r; bands[band_count++].most = most; }
+    if (going.r == r) { r->x = to(r->x, going.x, 90); if (r->x - going.x < 0.5f && going.x - r->x < 0.5f) { r->x = going.x; going.r = 0; } }
     roll(&r->x, &r->v, most);
-    for (int i = 0; i < r->count; i++) card(&r->items[i], r->shape, k, i, px + EDGE + (float)i * (w + 16) - r->x, y);
+    for (int i = 0; i < r->count; i++) card(&r->items[i], r->shape, k, i, px + EDGE + (float)i * (w + CARD_GAP) - r->x, y);
     y += h + 54 + 26;
   }
   page_most = y + 20 - start - (bottom - top);
@@ -776,10 +808,8 @@ static void show_player(rect *film)
     float s = tile ? 150 : 300, y = !tile ? py + 110 : free_y - py > s ? (py + free_y - s) / 2 : free_y + 66;      /* nothing to press on the cover: it goes above the buttons */
     u32 since;
     float aspect;
-    int art = art_get(&pl.now, SHAPE_SQUARE, now, &since, &aspect);
-    if (tile) { if (art >= 0) d_art(art, aspect, px + EDGE, y, s, s, 12, 1); else d_box(px + EDGE, y, s, s, 12, CARD, 1);
-      d_text(NORMAL, px + EDGE + s + 24, y + 40, pl.now.name, pw - s - 250, INK, 1); d_text(SMALL, px + EDGE + s + 24, y + 72, pl.now.sub, pw - s - 250, DIM, 1); }
-    else { if (art >= 0) d_art(art, aspect, cx - s / 2, y, s, s, 14, 1); else d_box(cx - s / 2, y, s, s, 14, CARD, 1);
+    if (tile) song(y, s, pw - s - (ROOF ? 2 * EDGE + 24 : 250));      /* without that part the button for the full screen is beside it */
+    else { int art = art_get(&pl.now, SHAPE_SQUARE, now, &since, &aspect); if (art >= 0) d_art(art, aspect, cx - s / 2, y, s, s, 14, 1); else d_box(cx - s / 2, y, s, s, 14, CARD, 1);
       centred(BIG, cx, y + s + 60, pl.now.name, pw - 80, INK, 1); centred(NORMAL, cx, y + s + 98, pl.now.sub, pw - 80, DIM, 1); }
     cy = tile ? py + ph - 130 : py + ph - 220;
   } else if (tile) d_box(px, py, pw, ph, 0, 0, 0.45f * a);

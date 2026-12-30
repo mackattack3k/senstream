@@ -179,7 +179,15 @@ static void story(const char *server_, const char *name, const char *pass)
   check("the button to go back is big on a page", big_back(160, 76));
   ui_place(8, 320, 748, 576, 499, 1); run_ms(50); check("and in the small place", big_back(160, 60));
   { spot *c = find_spot(H_CARD, 0, 0); check("nothing there is to be pressed in the part that is the unit's", c && low_buttons()); }
-  ui_place(10, 56, 748, 856, 56, 0); run_ms(50);
+  tap(H_BACK, -1, -1); run_ms(400);                    /* the rows of the home page: the unit takes a swipe to the side there, so there are arrows */
+  { row *r = &top()->r[films]; r->x = 0; top()->y = 0; run_ms(100);
+    for (int i = 0; i < 20 && !find_spot(H_ROW_ON, films, -1); i++) { top()->y += 60; run_ms(50); }
+    check("a row has an arrow on, and none back at its beginning", find_spot(H_ROW_ON, films, -1) && !find_spot(H_ROW_BACK, films, -1) && low_buttons());
+    tap(H_ROW_ON, films, -1); run_ms(1200); float most = (float)r->count * 176 - 16 - 700; check("it moves four films on", r->x == (704 < most ? 704 : most) && depth == 1);
+    for (int i = 0; i < 5 && find_spot(H_ROW_ON, films, -1); i++) { tap(H_ROW_ON, films, -1); run_ms(1200); } check("then to the end, and there is no more", r->x == most && !find_spot(H_ROW_ON, films, -1));
+    for (int i = 0; i < 5 && find_spot(H_ROW_BACK, films, -1); i++) { tap(H_ROW_BACK, films, -1); run_ms(1200); } check("and back to the beginning", r->x == 0 && !find_spot(H_ROW_BACK, films, -1));
+    ui_place(10, 56, 748, 856, 56, 0); top()->y = 0; run_ms(100); check("no arrows in full screen", !find_spot(H_ROW_ON, -1, -1)); }
+  tap(H_ALL, films, 0); until(filled, 20000); run_ms(250);
   /* played: on a film the other tests do not use; the first one has a place to resume from */
   int other = -1; for (int i = 0; i < top()->r[0].count; i++) if (str_find(top()->r[0].items[i].name, "A Very Long Film") >= 0) other = i;
   tap(H_CARD, 0, other); until(filled, 20000); run_ms(250);

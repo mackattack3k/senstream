@@ -186,8 +186,8 @@ void d_art(int slot, float aspect, float x, float y, float w, float h, float rou
 typedef struct { u16 code, size, x, y, w, h; short left, top; u16 advance; } glyph;
 typedef char glyph_check[sizeof(glyph) == 18 ? 1 : -1];
 static const glyph *glyphs;
-static int glyph_count, first_of[4];
-static const float HIGH[3] = { 20, 26, 40 };
+static int glyph_count, first_of[5];
+static const float HIGH[4] = { 20, 26, 40, 96 };
 
 int draw_font(const u8 *f, u32 n)
 {
@@ -198,7 +198,7 @@ int draw_font(const u8 *f, u32 n)
   glyphs = (const glyph *)(const void *)(f + 12); glyph_count = head[2];
   sheet = f + 12 + (u32)head[2] * 18; sheet_w = head[0]; sheet_h = head[1];
   for (int i = glyph_count - 1; i >= 0; i--) first_of[glyphs[i].size] = i;
-  first_of[3] = glyph_count;
+  first_of[4] = glyph_count;
   return 1;
 }
 static const glyph *find_glyph(int size, u32 code)

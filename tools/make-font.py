@@ -12,15 +12,16 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "content", "font.bin")
-SIZES = ((20, "Medium"), (26, "Medium"), (40, "Bold"))
+SIZES = ((20, "Medium"), (26, "Medium"), (40, "Bold"), (96, "Bold"))
 CODES = [*range(0x20, 0x7F), *range(0xA1, 0x180), *range(0x218, 0x21C), *range(0x391, 0x3CF), *range(0x400, 0x460), *range(0x2010, 0x2027), 0x2039, 0x203A, 0x20AC, 0x2116, 0x2122, 0x2212]
+NAME = sorted(set(map(ord, "Senstream")))         # the biggest are only for the app's name
 W = 1024
 cells, x, y, tall = [], 1, 1, 0
 sheet = Image.new("L", (W, 4096))
 for k, (size, weight) in enumerate(SIZES):
     font = ImageFont.truetype(os.path.join(sys.argv[1], "Inter-%s.ttf" % weight), size)
     nothing = font.getmask("\uFFFF").getbbox(), font.getlength("\uFFFF")
-    for c in CODES:
+    for c in NAME if size == 96 else CODES:
         ch = chr(c)
         box = font.getbbox(ch, anchor="ls")
         if (font.getmask(ch).getbbox(), font.getlength(ch)) == nothing and c > 0x7F: continue      # not in the font
