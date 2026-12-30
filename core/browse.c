@@ -386,6 +386,19 @@ static void song(float y, float s, float room)
   if (art >= 0) d_art(art, aspect, px + EDGE, y, s, s, 12, 1); else d_box(px + EDGE, y, s, s, 12, CARD, 1);
   d_text(NORMAL, x, y + 40, pl.now.name, room, INK, 1); d_text(SMALL, x, y + 72, pl.now.sub, room, DIM, 1);
 }
+static void brand(float cy)                            /* the app's icon, as tools/make-icons.py draws it, and its name */
+{
+  float s = 100, w = s + 24 + d_width(HUGE_NAME, "Senstream"), x = px + (pw - w) / 2, y = cy - s / 2;
+  for (int i = 0; i < 25; i++) {                       /* from violet to blue, in stripes of one box */
+    rect stripe = { x, y + (float)i * 4, s, 4 };
+    u32 k = (u32)i;
+    d_clip(stripe);
+    d_box(x, y, s, s, 23, (150 - 130 * k / 24) << 16 | (80 + 70 * k / 24) << 8 | (190 + 20 * k / 24), 1);
+  }
+  d_clip(view);
+  d_triangle(x + 54, cy, 23, 0xFFFFFF, 1);
+  d_text(HUGE_NAME, x + s + 24, cy + 35, "Senstream", pw, INK, 1);
+}
 #define HEADER_H (tile ? 60.0f : 76.0f)
 #define ROOF (free_y - py >= 60)                       /* there is a part above the buttons, with nothing to press: the song that plays, else the app's name */
 static void header(const char *title, int back)
@@ -395,7 +408,7 @@ static void header(const char *title, int back)
   d_box(px, py, pw, y + h - py, 0, BACK, 1);
   if (ROOF) {
     if (pl.show != SHOW_NOTHING && pl.sound_only) { float s = y - py - 24; song(py + 16, s, pw - 2 * EDGE - s - 24); }
-    else centred(HUGE_NAME, px + pw / 2, (py + y) / 2 + 35, "Senstream", pw - 2 * EDGE, INK, 1);
+    else brand((py + y) / 2);
   }
   if (back) { back_button(y, h, cy, 1); x = px + TITLE_X; }
   if (tile) { hot(H_FULL, 0, 0, right - 44, y, 44 + EDGE, h); full_sign(right - 20, cy, pressed.id == H_FULL ? 0.9f : 1, 1); right -= 72; }
