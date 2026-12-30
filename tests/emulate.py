@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs build/pkg/Senstream.exe, the very file for the unit, in an ARM emulator, with real clips on a made-up USB stick.
 
-  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|backing|server|tls|display>     one of the stories below; tests/run.py runs them all
+  .venv/bin/python tests/emulate.py <film|plain|silent|taken|broken|leave|dry|backing|covered|server|tls|display>     one of the stories below; tests/run.py runs them all
   server, tls and display need JELLY, JELLY_USER and JELLY_PASSWORD in the environment: a Jellyfin made for testing, see README
   on the processor of an IHU 3.2; with CPU=A9 in the environment on that of a 3.0
   needs: pip install unicorn pillow; ffmpeg
@@ -830,6 +830,22 @@ def story_backing():
     check("nothing of it stays on the disk", not os.path.exists(os.path.join(DATA, "mode.try")))
 
 
+def story_covered():
+    """films that start while the reversing camera is up already, and the car's last word is an old one: its picture must not stay the normal one"""
+    info = unit_memory("UI_FUNCDB_SHAREDINFO_MEMORY", 0x43C4); wput(info + 0x88, "ANDROIDAUTO"); w32(info + 0x80, 1)
+    q = unit_memory("UI_FUNCDB_QUEUE_FUNCTION_00", 0x2010); w32(q, 0x2000); w32(q + 16, 0x210000, 4)
+    plays = lambda ms=5000: until(lambda k=len(Gl.shown): len(Gl.shown) > k + 20, ms)
+    waits = lambda: (advance(300), len(Gl.shown), advance(1000), len(Gl.shown))[1::2]
+    stands = lambda: (lambda x: x[0] == x[1])(waits())
+    again = lambda: (tap(100, 200), tap(40, 100), advance(1000), tap_on(CLIP))
+    Car.mode = 6; clip("a.ts", make_clip.PLAIN); start(4); advance(2500); tap_on(CLIP); check("a film starts under the camera, the last word is an old 4", plays(9000), screen())
+    Car.mode = 1; advance(1000); car_says(3); check("the next word that nothing covers makes it go on", plays(), screen())
+    Car.mode = 6; again(); advance(2000); Car.mode = 1; advance(1000); car_says(4); check("the same for the next film", plays(), screen())
+    Car.mode = 6; again(); advance(2000); car_says(3); advance(1500); Car.mode = 1; check("the word comes before the display is back", plays(), screen())
+    car_says(0); advance(300); Car.mode = 6; advance(1500); check("a whole time in reverse: it waits", stands()); Car.mode = 1; advance(1500); check("until the word", stands()); car_says(4); check("and goes on", plays())
+    Car.mode = 6; again(); advance(2000); check("now the normal picture is known: a film under the camera waits", stands(), screen()); Car.mode = 1; check("and goes on after it", plays(), screen())
+
+
 def story_broken():
     """no stick; the closed unexpectedly in the decoder; it does not open; then it does"""
     open(os.path.join(DATA, "decoder.try"), "w").write("1"); missing.add("?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ"); open(os.path.join(DATA, "mode.try"), "w").write("1")
@@ -1159,6 +1175,6 @@ check("stacks: at most %d of %d kB in use on a thread" % max((u // 1024, r // 10
 log = the_log(); private = [w for w in ("a.ts", "b.ts") if w in log]
 check("no name of a film in the log", not private, private)
 errors = [l for l in log.splitlines() if "ERROR" in l]
-check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "backing", "server", "display") else True, errors[:5])
+check("no errors in the log but those meant", not errors if STORY in ("film", "plain", "silent", "taken", "leave", "dry", "backing", "covered", "server", "display") else True, errors[:5])
 open(os.path.join(OUT, "view.log"), "w").write(log)
 sys.exit("%s: %d FAILED" % (STORY, len(fails)) if fails else 0)

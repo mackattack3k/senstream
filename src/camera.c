@@ -85,8 +85,9 @@ static void covers(int on, const char *why)
 static DWORD camera_thread(void *unused)
 {
   const volatile u32 *info = 0, *call = 0;
-  int id = -1, told = 0, home = -1, sure = 0, mode = -1, went = 0, over = 0, said = 0;      /* home: the mode without anything of the car's; sure: the car said so; went: it has left that; over: the car says that nothing covers; said: a word began it */
-  u32 word = NO_WORD, before = NO_WORD, looked = 0, checked = GetTickCount() - 2000, since = 0, back = 0, turned = 0;
+  int id = -1, told = 0, home = -1, sure = 0, mode = -1, went = 0, over = 0, said = 0;      /* home: the mode without anything of the car's; sure: a whole time in reverse has shown it; went: it has left that; over: the car says that nothing covers;
+                                                                                                    * said: 2 a word began it, 1 only the mode, but the last word was that something covers */
+  u32 word = NO_WORD, before = NO_WORD, looked = 0, checked = GetTickCount() - 2000, since = 0, back = 0, turned = 0, heard = 0;
   (void)unused;
   HANDLE core = dll_load("coredll.dll");
   mapping = dll_function(core, "CreateFileMappingW"); view_of = dll_function(core, "MapViewOfFile"); view_end = dll_function(core, "UnmapViewOfFile");
@@ -112,8 +113,8 @@ static DWORD camera_thread(void *unused)
       if (w == before && w != word) {
         word = w;
         if (w != NO_WORD) LOG("[camera] the car says %u about the screen", w);
-        if (w <= 1) { over = went = 0; said = 1; back = 0; since = t; covers(1, "it says so"); }
-        else if (w <= 4) { over = 1; turned = t; }
+        if (w <= 1) { over = went = 0; said = mode == home ? 2 : 1; back = 0; since = t; covers(1, "it says so"); }
+        else if (w <= 4) { over = 1; heard = t; }
       }
       before = w;
     }
@@ -121,18 +122,18 @@ static DWORD camera_thread(void *unused)
       int m = display_mode();
       looked = t;
       if (m != mode) { LOG("[camera] the display's mode is %d, it was %d", m, mode); mode = m; turned = t; }
-      if (home < 0) { home = m; sure = word >= 2 && word <= 4; }
-      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = 0; said = word <= 1; since = t; covers(1, "the display's mode"); } }
+      if (home < 0) home = m;
+      if (m != home && !went) { went = 1; back = 0; if (!car_covered) { over = over && !sure && t - heard < 10000; said = word <= 1; since = t; covers(1, "the display's mode"); } }
     }
     if (!busy) {                                       /* a word may have no end: nothing of it is left for the next film */
       if (car_covered) covers(0, "nothing plays");
       if (!sure) home = -1;
       mode = -1; went = over = 0;
     } else if (car_covered) {
-      if (!sure && over && mode != home && t - turned >= 1000) { home = mode; sure = 1; }      /* the camera was up when home was looked at: this is the mode without it */
+      if (!sure && said < 2 && over && mode != home && t - turned >= 1000 && t - heard >= 1000) home = mode;      /* the camera was up when home was looked at: this is the mode without it */
       if (mode != home) back = 0; else if (!back) back = t | 1;
       const char *why = back && over && t - since >= 1000 ? "the car says so" : back && went && (int)(t - back) >= (said ? 30000 : 500) ? "the display is back in its mode" : 0;
-      if (why) { covers(0, why); went = over = 0; }
+      if (why) { if (over && went && said == 2) sure = 1; covers(0, why); went = over = 0; }
     }
     Sleep(busy && call ? 2 : 50);                      /* the next call can follow within milliseconds, and nothing keeps the one before it */
   }
