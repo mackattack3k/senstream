@@ -197,7 +197,7 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_LATER, -1, -1); check("+30 s", fake.at == 30000); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); tap(H_EARLIER, -1, -1); check("not before the beginning", fake.at == 0);
   fake.at = fake.length - 5000; run_ms(30); u32 end = fake.at; tap(H_LATER, -1, -1); check("not past the end", fake.at == end);
   spot *bar = find_spot(H_BAR, -1, -1); float bx = bar_x + bar_w / 2, by = bar->y + 30; swipe(bar_x + 10, by, bx, by); check("the bar is pulled to the middle", fake.at > fake.length / 2 - 1500 && fake.at < fake.length / 2 + 1500);
-  u32 was_at = fake.at; int early = land(H_BAR, -1, -1) | slide(100, 0); check("the bar does nothing until it is let go", early == UI_NOTHING && fake.at == was_at && lift() == UI_SEEK && fake.at > was_at);
+  u32 was_at = fake.at; int early = land(H_BAR, -1, -1); early |= slide(100, 0); check("the bar does nothing until it is let go", early == UI_NOTHING && fake.at == was_at && lift() == UI_SEEK && fake.at > was_at);
   check("back stops the film as the finger lands", land(H_BACK, -1, -1) == UI_STOP && !player_open && depth == 3); run_ms(200); check("and lifting it stays on the film's page", lift() == UI_NOTHING && depth == 3); run_ms(200); tap(H_BACK, -1, -1); run_ms(200); tap(H_BACK, -1, -1); until(filled, 20000); run_ms(300);
   /* music */
   home = top(); int album = -1; for (int i = 0; i < home->rows; i++) if (str_eq(home->r[i].title, "Music")) album = i;
