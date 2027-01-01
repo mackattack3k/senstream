@@ -330,10 +330,11 @@ static void url_text(char *out, int cap, const char *s)      /* s in a URL's que
 static int fill_search(http *h, page *p)               /* one question, then a row for each kind, in the order Jellyfin's own search has */
 {
   static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
-    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
+    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" },
+    { T_PLAYLIST, SHAPE_SQUARE, "Playlists" } };
   char path[520], words[310];                          /* 99 bytes typed are at most 297 written as %XX, and the rest of the path is under 200 */
   url_text(words, sizeof words, p->about.name);
-  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
+  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio,Playlist&limit=100" ART, words);
   u8 *t = ask(h, "GET", path, 0, 0);
   if (!t) return 0;
   jv list = json_key(json((char *)t, (u32)strlen((char *)t)), "Items"), it = { 0, 0 };
