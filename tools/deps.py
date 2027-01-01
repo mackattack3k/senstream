@@ -8,6 +8,7 @@ import posixpath
 import shutil
 import sys
 import tarfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,8 +38,15 @@ def _fetch(name, cfg):
 
     print("downloading %s (%s)..." % (name, cfg["version"]), flush=True)
     req = urllib.request.Request(cfg["url"], headers={"User-Agent": "senstream-build"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        data = r.read()
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                data = r.read()
+            break
+        except (OSError, urllib.error.URLError):
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
     got = hashlib.sha256(data).hexdigest()
     if got != cfg["sha256"]:
         sys.exit("%s: sha256 mismatch: expected %s, got %s" % (name, cfg["sha256"], got))
