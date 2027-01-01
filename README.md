@@ -54,7 +54,7 @@ Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues
 - Mark played on that page, and press again to undo.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
 - A playlist opens like an album and plays on in its own order. Both have Shuffle.
-- Search for films, shows, episodes, albums, artists and songs, in full screen.
+- Search for films, shows, episodes, albums, artists, songs and playlists, in full screen.
 - Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.
 - The driver display shows what plays: a song with its artist, album and cover, a film or an episode with its poster. An 8-inch display leaves the pictures out. A setting turns it off.
 - A film pauses while the reversing camera is up and then goes on. A setting, "Pause when backing", has All, Video and None. Tried in one car.
@@ -109,6 +109,8 @@ a window and the touches. The letters are drawn beforehand by `tools/make-font.p
     .venv/bin/python tests/server.py .venv/bin/python tests/run.py          all tests
     .venv/bin/python tests/run.py                                           only those that need no Jellyfin
     .venv/bin/python tests/server.py .venv/bin/python tools/preview.py      the screens on a Mac; also needs PySide6
+
+The first build downloads the libraries in `third_party.json` into `third_party/` and checks them, so it needs the internet once.
 
 `tests/server.py` downloads a Jellyfin, fills it with made-up films and throws it away afterwards. It needs a Mac with Apple silicon or
 x86_64 or arm64 Linux.

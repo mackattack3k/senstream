@@ -13,7 +13,7 @@ Films, shows and music from **your own Jellyfin server**, on the full screen. Fi
 - **Home**: Continue Watching, Next Up, your libraries, playlists and favorites
 - **Films and episodes** with resume, audio, subtitles, and the next episode by itself
 - **Music**: albums and playlists, with shuffle
-- **Search** for films, shows, episodes, albums, artists and songs
+- **Search** for films, shows, episodes, albums, artists, songs and playlists
 - **What plays**, on the driver display
 - Up to **four people** can stay signed in
 

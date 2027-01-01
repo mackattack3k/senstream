@@ -22,6 +22,10 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView, QQuickWindow, QSGRendererInterface
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import deps  # noqa: E402
+
+deps.ensure("bearssl", "stb")
 OUT = os.path.join(HERE, "build", "host")
 CLIP = os.path.join(HERE, "build", "clips", "2-film.ts")
 W, H = 736, 416

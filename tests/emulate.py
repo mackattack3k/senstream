@@ -833,12 +833,22 @@ def story_taken():
     Car.sound_free = False; tell_car(Car.listener, 6, 0); t = now; advance(300)
     check("silent at once, and the car is told", Car.log[-1][0] == "close" and Car.log[-1][1] - t < 30 and Car.told == 1, (Car.log, Car.told, t))
     n = len(Gl.shown); advance(1000); check("the film waits, and says so", len(Gl.shown) == n and sees("another source"), screen())
-    Car.sound_free = True; tap(*MIDDLE4); k = len(Gl.shown); advance(1500); late = sync(first, pcm, k)
-    check("play takes it back, still with its sound: %.0f to %.0f ms after it" % (min(late or [99]), max(late or [99])), len(late) > 25 and min(late) > -5 and max(late) < 35, late[:9])
-    tell_car(Car.hu, 2, 3, 1); advance(1200); n = len(Gl.shown); advance(500)
-    check("driving: it ends, and the decoder is given back", len(Gl.shown) == n and Decoder.log[-1] == ("freed", 1, 0) and sees("parked"), (Decoder.log[-1], screen()))
+    Car.sound_free = True; tell_car(Car.listener, 6, 1); k = len(Gl.shown); advance(1500); late = sync(first, pcm, k)
+    check("when the sound comes back it goes on by itself, still with its sound: %.0f to %.0f ms after it" % (min(late or [99]), max(late or [99])), len(late) > 25 and min(late) > -5 and max(late) < 35 and not sees("another source"), late[:9])
+    car_button(PLAY); advance(300); n = len(Gl.shown); advance(400)
+    check("paused by hand", len(Gl.shown) == n, len(Gl.shown) - n)
+    Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300)
+    Car.sound_free = True; tell_car(Car.listener, 6, 1); advance(1000)
+    check("paused by hand: stays paused when the sound comes back", len(Gl.shown) == n, len(Gl.shown) - n)
+    car_button(PLAY); advance(600); check("until play is pressed", len(Gl.shown) > n + 8, len(Gl.shown) - n)
+    Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); n = len(Gl.shown); advance(400)
+    check("taken again: waits, and says so", len(Gl.shown) == n and sees("another source"), screen())
+    tell_car(Car.hu, 2, 3, 1); advance(600); n = len(Gl.shown); goes = the_log().count("[player] goes on")
+    Car.sound_free = True; tell_car(Car.listener, 6, 1); advance(1200)
+    check("driving when the sound comes back: it ends, and the decoder is given back", len(Gl.shown) == n and the_log().count("[player] goes on") == goes and Decoder.log[-1] == ("freed", 1, 0) and sees("parked"), (len(Gl.shown) - n, Decoder.log[-1], screen()))
     o = Decoder.log.count(("opened",)); tap(*MIDDLE4); advance(1500); check("and cannot be started", Decoder.log.count(("opened",)) == o)
-    tell_car(Car.hu, 2, 0, 0); advance(200); tap(*MIDDLE4); check("standing it can", until(lambda: Decoder.log.count(("opened",)) == o + 1, 5000))
+    tell_car(Car.hu, 2, 0, 0); advance(500); check("standing again: it does not start by itself", Decoder.log.count(("opened",)) == o)
+    tap(*MIDDLE4); check("standing it can", until(lambda: Decoder.log.count(("opened",)) == o + 1, 5000))
 
 
 def story_handover():
@@ -875,8 +885,9 @@ def story_backing():
     tap(100, 200); tap(*MIDDLE4); check("paused by hand", waits()); Car.mode = 6; advance(1500); Car.mode = 1; check("it stays paused after the camera", waits()); tap(*MIDDLE4); check("until play is pressed", goes())
     tap(100, 200); tap(40, 100); advance(1500); tap_on(CLIP); check("and once more", goes())
     Car.mode = 6; advance(1000); car_button(PLAY, wait=0); car_button(PLAY); advance(500); Car.mode = 1; check("play and pause pressed at once meanwhile: the pause is the driver's now", waits()); tap(*MIDDLE4); check("and play goes on", goes())
-    Car.mode = 6; advance(1000); Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); Car.mode = 1; check("another source took the sound meanwhile: it stays paused", waits()); Car.sound_free = True; tap(*MIDDLE4); goes()
+    Car.mode = 6; advance(1000); Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); Car.mode = 1; check("another source took the sound meanwhile: it stays paused", waits()); Car.sound_free = True; tell_car(Car.listener, 6, 1); check("and goes on when the sound comes back", goes())
     tap(100, 200); tap(40, 100); advance(1500); tap_on(CLIP); check("the clip from the start", goes())      # it may be at its end by now
+    Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); Car.mode = 6; advance(500); Car.sound_free = True; tell_car(Car.listener, 6, 1); advance(500); check("sound comes back while the camera is up: it still waits", waits()); Car.mode = 1; check("and goes on after the camera", goes())
     tell_car(Car.hu, 2, 3, 1); advance(1000); check("driving still ends it", sees("parked"), screen()); tell_car(Car.hu, 2, 0, 0)
     tap(40, 100); advance(500); car_says(0); advance(500); tap_on(CLIP); check("a word while nothing played does not hold up the next film", until(lambda k=len(Gl.shown): len(Gl.shown) > k + 60, 9000), screen()); tap(100, 200); tap(40, 100); advance(500)
     car_says(4); advance(500); car_says(0); Car.mode = 6; advance(500); tap_on(CLIP); advance(3000); check("a film that is started under the camera waits", waits(), screen()); Car.mode = 1; advance(2000); check("until the car says that it is over", waits()); car_says(4); check("then it plays", goes())
@@ -1151,6 +1162,8 @@ def story_tls():
     tell_car(Car.hu, 2, 3, 1); w = len(Car.writes); advance(3000); check("the car drives: it goes on", len(Car.writes) > w + 280, len(Car.writes) - w)
     check("the next song comes by itself", until(lambda: the_log().count("[player] sound:") > sounds, 60000), the_log()[-600:]); place(4); advance(300); check("and is on the screen", sees("Track Ö 3"), screen())
     Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); w = len(Car.writes); advance(500); check("another source takes the sound: silent", len(Car.writes) == w and sees("another source"), screen())
+    Car.sound_free = True; tell_car(Car.listener, 6, 1); advance(1000); check("a song goes on by itself when the sound comes back, even while driving", len(Car.writes) > w + 50 and not sees("another source"), (len(Car.writes) - w, screen()))
+    car_button(PLAY); advance(300); w = len(Car.writes); Car.sound_free = False; tell_car(Car.listener, 6, 0); advance(300); Car.sound_free = True; tell_car(Car.listener, 6, 1); advance(1000); check("a song paused by hand stays paused when the sound comes back", len(Car.writes) == w, len(Car.writes) - w)
 
 
 class Front: port, held, broken, asked = 0, False, False, []         # asked: the requests for the driver display's pictures

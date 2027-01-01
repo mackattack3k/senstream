@@ -348,8 +348,10 @@ static DWORD reader(void *unused)
 static const char PARKED[] = "Video is only available while parked.", HELD[] = "The app closed unexpectedly the last time a video started. Press play to try again.";
 static int film(void) { return clip_mode || list[list_at].playable != 2; }
 static int held_back(void) { return film() && car_moving && !g_set.drive_video; }      /* only while parked, unless the setting says otherwise */
+static int for_camera, for_sound;                      /* the pause is from wait_or_go() or the car taking the sound, and nobody has pressed anything since */
 static void go(void)                                   /* with LOCK_PLAY */
 {
+  for_camera = for_sound = 0;
   if (held_back()) { text = PARKED; if (player_state != PLAYER_IDLE) halt = 1; return; }
   if (film() && video_state == VIDEO_HELD) { text = HELD; if (player_state != PLAYER_IDLE) halt = 1; return; }
   text = "";
@@ -379,10 +381,9 @@ void player_prev(void)
   os_unlock(LOCK_PLAY);
 }
 
-static int for_camera;                                 /* the pause is from backing(), and nobody has pressed anything since */
 void player_toggle(void)
 {
-  for_camera = 0;
+  for_camera = for_sound = 0;
   if (player_state == PLAYER_PLAYING) {
     base_ms = stream_ms();
     player_state = PLAYER_PAUSED;
@@ -406,6 +407,7 @@ void player_toggle(void)
 void player_stop(void)
 {
   os_lock(LOCK_PLAY);
+  for_camera = for_sound = 0;
   if (player_state != PLAYER_IDLE) LOG("[player] stopped");
   begin = 0; halt = 1;                                 /* the reader sees it, also when it has not begun yet, and ends everything */
   text = "";
@@ -431,20 +433,31 @@ static int step_down(void)
   return down;
 }
 
-/* the reversing camera is up: what plays behind it waits, and goes on by itself, unless play or pause was pressed meanwhile */
-static void backing(void)
+static const char TAKEN[] = "Paused because another source is playing.", BACKING[] = "Paused while backing.";
+static int backs(void) { return g_set.backing == BACKING_ALL || (g_set.backing != BACKING_NONE && film()); }
+
+/* the reversing camera is up, or another source took the sound: what plays waits, and goes on by itself, unless play or pause was pressed meanwhile */
+static void wait_or_go(void)
 {
   static int seen;                                     /* the car_covered that was dealt with */
   int c = car_covered;
-  if (player_state != PLAYER_PAUSED) for_camera = 0;
+  if (player_state != PLAYER_PAUSED) for_camera = for_sound = 0;
   if (c && c != seen && player_state == PLAYER_PLAYING) {
     seen = c;
-    if (g_set.backing != BACKING_ALL && (g_set.backing == BACKING_NONE || !film())) return;
+    if (!backs()) return;
     player_toggle();
-    text = "Paused while backing.";
+    text = BACKING;
     for_camera = 1;
   }
-  if (!c && for_camera) { for_camera = 0; if (silent || sound_ours()) player_toggle(); }      /* another source may have taken the sound */
+  if (!c && for_camera) {
+    for_camera = 0;
+    if (silent || sound_ours()) player_toggle();
+    else { for_sound = 1; text = TAKEN; }              /* another source may have taken the sound */
+  }
+  if (for_sound && sound_ours() && !halt && !held_back()) {
+    if (c && backs()) { seen = c; for_sound = 0; for_camera = 1; text = BACKING; }      /* wait for the camera too */
+    else { LOG("[player] the sound is back"); player_toggle(); }
+  }
 }
 
 void player_beat(void)
@@ -454,13 +467,13 @@ void player_beat(void)
   if (text != said) { said = text; if (said[0]) LOG("[player] the screen says: %s", said); }
   static u32 dry;
   if (held_back() && player_state != PLAYER_IDLE && !halt) { player_stop(); text = PARKED; }
-  backing();
+  wait_or_go();
   if (player_state != PLAYER_PLAYING) { dry = 0; return; }
   if (sound_state == SOUND_REFUSED && !silent) {
     if (film()) { to_silence("no sound: the ticks are the clock now"); sound_play(0); text = "No sound. The car is not allowing audio right now."; }
     else { player_toggle(); text = "The car is not allowing audio right now."; }
   }
-  if (sound_state == SOUND_TAKEN) { player_toggle(); text = "Paused because another source is playing."; }
+  if (sound_state == SOUND_TAKEN) { player_toggle(); text = TAKEN; for_sound = 1; }
   if (video_state == VIDEO_BROKEN && have_video) text = "Playback failed due to an error decoding the media.";
   /* the stream does not keep up: wait until there is more of it */
   if (silent || whole || !have_audio || sound_state != SOUND_ON || sound_waiting()) { dry = 0; return; }

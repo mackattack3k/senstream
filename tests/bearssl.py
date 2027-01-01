@@ -3,11 +3,15 @@ import fcntl
 import glob
 import os
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import deps  # noqa: E402
 
 
 def build(out):
+    deps.ensure("bearssl")
     lib = os.path.join(out, "libbearssl.a")
     os.makedirs(out, exist_ok=True)
     with open(lib + ".lock", "w") as lock:
