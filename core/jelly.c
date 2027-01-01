@@ -327,14 +327,13 @@ static void url_text(char *out, int cap, const char *s)      /* s in a URL's que
   }
   out[n] = 0;
 }
-static int fill_search(http *h, page *p)               /* one question, then a row for each kind, in the order Jellyfin's own search has */
+static int fill_search(http *h, page *p)               /* one question for most kinds, one for playlists so they are not crowded out */
 {
   static const struct { int type, shape; const char *title; } KINDS[] = { { T_MOVIE, SHAPE_TALL, "Movies" }, { T_SERIES, SHAPE_TALL, "Shows" },
-    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" },
-    { T_PLAYLIST, SHAPE_SQUARE, "Playlists" } };
+    { T_EPISODE, SHAPE_WIDE, "Episodes" }, { T_ALBUM, SHAPE_SQUARE, "Albums" }, { T_ARTIST, SHAPE_SQUARE, "Artists" }, { T_SONG, SHAPE_SQUARE, "Songs" } };
   char path[520], words[310];                          /* 99 bytes typed are at most 297 written as %XX, and the rest of the path is under 200 */
   url_text(words, sizeof words, p->about.name);
-  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio,Playlist&limit=100" ART, words);
+  fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Movie,Series,Episode,MusicAlbum,MusicArtist,Audio&limit=100" ART, words);
   u8 *t = ask(h, "GET", path, 0, 0);
   if (!t) return 0;
   jv list = json_key(json((char *)t, (u32)strlen((char *)t)), "Items"), it = { 0, 0 };
@@ -351,6 +350,16 @@ static int fill_search(http *h, page *p)               /* one question, then a r
     keep_row(p, r);
   }
   os_free(t);
+  if (p->rows < ROWS) {
+    row *r = new_row(p, "Playlists", SHAPE_SQUARE);
+    fmt(path, sizeof path, "/Items?searchTerm=%s&recursive=true&includeItemTypes=Playlist&limit=100&enableTotalRecordCount=false" ART, words);
+    if (into_row(h, r, path, "Items") < 0) {
+      while (p->rows > 0) { p->rows--; os_free(p->r[p->rows].items); p->r[p->rows].items = 0; p->r[p->rows].count = 0; }
+      return 0;
+    }
+    r->total = r->count;
+    keep_row(p, r);
+  }
   return 1;
 }
 
