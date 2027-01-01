@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Tap a film twice to zoom in
+
 ## 0.5.0
 
 - The small view uses its upper part
