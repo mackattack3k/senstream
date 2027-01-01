@@ -32,6 +32,7 @@ int firewall_permit(int protocol, int port)
   static const u32 high[2] = { 0xffffffffu, 0xffffffffu };
   static const wchar_t name[] = L"Senstream";
   static HANDLE engine;
+  static int layered;                                  /* our sublayer is in this engine */
   static int done[8], dones;
   for (int i = 0; i < dones; i++) if (done[i] == (protocol << 16 | port)) return 0;
   if (dones == 8) return -1;
@@ -51,9 +52,10 @@ int firewall_permit(int protocol, int port)
   DWORD e = engine ? 0 : open_it(0, 10, 0, &session, &engine);
   if (e) { engine = 0; LOGE("[net] the firewall cannot be spoken to: %x", e); return (int)e; }
   layer.key = OUR_SUBLAYER; layer.name = layer.text = name; layer.weight = 0xffff;
-  e = add_layer(engine, &layer, 0);
+  e = layered ? 0 : add_layer(engine, &layer, 0);      /* once: a second time the unit throws "there already", which lands in the log as a crash */
   if (e == 0x80320009u) e = 0;                         /* there already */
   if (!e) {
+    layered = 1;
     when[0].field = COND_PROTOCOL; when[0].value.type = 1; when[0].value.v.u = (u32)protocol;
     when[1].field = COND_REMOTE_PORT; when[1].value.type = 2; when[1].value.v.u = (u32)port;
     rule.name = rule.text = name;
@@ -66,6 +68,6 @@ int firewall_permit(int protocol, int port)
   }
   LOG("[net] leave for %s to port %d: %x (0 is good), rule %u", protocol == 6 ? "TCP" : "UDP", port, e, id[0]);
   if (!e) done[dones++] = protocol << 16 | port;
-  else if (!dones) { close_it(engine); engine = 0; }
+  else if (!dones) { close_it(engine); engine = 0; layered = 0; }
   return (int)e;
 }
