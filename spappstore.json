@@ -6,17 +6,28 @@
     {
       "id": "0x000000E8",
       "name": "Senstream",
-      "version": "0.4.0",
-      "versionCode": 4,
+      "version": "0.5.0",
+      "versionCode": 5,
       "summary": "Films, shows and music from your own Jellyfin server. Films play while parked.",
       "author": "mackattack3k",
-      "url": "https://github.com/mackattack3k/senstream/releases/download/v0.4.0/Senstream_v0.4.0.vbf",
-      "size": 906054,
-      "sha256": "4fc3c303f85c4361013cba4c57f4af71881d30afb7ccfc14d3c61cd269f433fa",
+      "url": "https://github.com/mackattack3k/senstream/releases/download/v0.5.0/Senstream_v0.5.0.vbf",
+      "size": 1389152,
+      "sha256": "16187dd1802dfc3c4bb4a8f6789d4ee8711f3646042b255d854d0d0a694d6deb",
       "ihu": [
+        "3.0",
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.4.0",
+          "versionCode": 4,
+          "url": "https://github.com/mackattack3k/senstream/releases/download/v0.4.0/Senstream_v0.4.0.vbf",
+          "size": 906054,
+          "sha256": "4fc3c303f85c4361013cba4c57f4af71881d30afb7ccfc14d3c61cd269f433fa",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.3.0",
           "versionCode": 3,
@@ -27,7 +38,9 @@
             "3.2"
           ]
         }
-      ]
+      ],
+      "page": "pages/0x000000E8/README.md",
+      "changes": "pages/0x000000E8/CHANGELOG.md"
     }
   ]
 }
