@@ -9,7 +9,7 @@ People read Senstream's page in Homebrew, in the car. If a change adds or change
 - `pages/0x000000E8/README.md`, the text of the page
 - the pictures in `docs/screenshots`, if a screen in them looks different now. They come from `tools/preview.py`, with the made-up films of `tests/server.py`
 
-Leave `pages/0x000000E8/CHANGELOG.md` alone. The release pull request fills it in.
+Leave `pages/0x000000E8/CHANGELOG.md` alone unless asked to write a `## X.Y.Z` entry by hand. The release pull request fills it in otherwise.
 
 ## Titles are conventional commits
 
