@@ -271,5 +271,65 @@ if "JELLY" in os.environ:
     try: api("GET", "/Users/Me", token=tok.decode()); gone = False
     except urllib.error.HTTPError as e: gone = e.code == 401
     check("and from the server", gone); S.address = B.encode(); lib.jelly_password(U.encode(), b"wrong"); check("a wrong password", until(lambda: state() == 4) and "Invalid" in words("login_text", 200)); lib.jelly_password(U.encode(), PW.encode()); check("the right one", until(lambda: state() == 3)); lib.jelly_logout(); until(lambda: state() == 0)
+print("---- search playlists")
+search_hits = []
+
+
+class SearchH(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(parsed.query)
+        search_hits.append((parsed.path, q))
+        term = q.get("searchTerm", [""])[0]
+        types = q.get("includeItemTypes", [""])[0]
+        if term == "failpl" and types == "Playlist":
+            body = b"error"
+            self.send_response(500); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if types == "Playlist":
+            items = [{"Id": "pl-1", "Name": "Road Trip", "Type": "Playlist"}]
+            body = json.dumps({"Items": items, "TotalRecordCount": 5}).encode()
+        elif term == "full":
+            items = [{"Id": "s-%d" % i, "Name": "Track %d" % i, "Type": "Audio", "MediaType": "Audio"} for i in range(100)]
+            body = json.dumps({"Items": items, "TotalRecordCount": 150}).encode()
+        else:
+            items = [{"Id": "m-1", "Name": "Film 1", "Type": "Movie", "MediaType": "Video"}]
+            body = json.dumps({"Items": items, "TotalRecordCount": 1}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+
+
+search_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SearchH)
+search_srv.handle_error = lambda *a: None
+threading.Thread(target=search_srv.serve_forever, daemon=True).start()
+if "JELLY" not in os.environ: lib.jelly_start()
+S.address = b"http://127.0.0.1:%d" % search_srv.server_address[1]
+S.token = b""
+def search_page(term):
+    p = Page(); p.fill = 5; p.about.name = term.encode()
+    lib.jelly_fill(C.byref(p))
+    t = time.time()
+    while p.busy and time.time() - t < 15: time.sleep(.02)
+    assert not p.busy
+    return p
+search_hits.clear()
+sp_full = search_page("full")
+check("search issues separate non-playlist and playlist queries",
+      len(search_hits) == 2 and "Playlist" not in search_hits[0][1].get("includeItemTypes", [""])[0]
+      and search_hits[0][1].get("limit") == ["100"]
+      and search_hits[1][1].get("includeItemTypes") == ["Playlist"]
+      and search_hits[1][1].get("limit") == ["100"]
+      and search_hits[1][1].get("enableTotalRecordCount") == ["false"], search_hits)
+check("a matching playlist is still found when 100 other items match",
+      sp_full.loaded == 1 and sp_full.rows == 2 and sp_full.error == b""
+      and sp_full.r[0].title == b"Songs" and sp_full.r[0].count == 100 and sp_full.r[0].total == 100
+      and sp_full.r[1].title == b"Playlists" and sp_full.r[1].shape == 1 and sp_full.r[1].count == 1 and sp_full.r[1].total == 1
+      and sp_full.r[1].parent == b"" and sp_full.r[1].items[0].type == 8 and sp_full.r[1].items[0].id == b"pl-1" and sp_full.r[1].items[0].name == b"Road Trip",
+      (sp_full.loaded, sp_full.rows, sp_full.error, sp_full.r[0].count, sp_full.r[1].count))
+sp_fail = search_page("failpl")
+check("a failed playlist query fails cleanly with no leftover rows",
+      sp_fail.loaded == 0 and sp_fail.rows == 0 and b"500" in sp_fail.error, (sp_fail.loaded, sp_fail.rows, sp_fail.error))
+search_srv.shutdown()
 shutil.rmtree(TMP)
 print("%d FAILED" % fails if fails else "all ok"); sys.stdout.flush(); os._exit(1 if fails else 0)
