@@ -17,5 +17,7 @@ Senstream is under the GPL 3.0 (`LICENSE`), as it contains parts of Android Auto
 | `content/font.bin` | drawn from [Inter](https://github.com/rsms/inter) (The Inter Project Authors) | SIL Open Font License 1.1, see `content/font-license.txt` |
 | `content/cacert.pem` | Mozilla's list of certificate authorities, as [certifi](https://github.com/certifi/python-certifi) has it | MPL 2.0 |
 
+The libraries in `third_party/` are pinned in `third_party.json` and fetched and verified by `tools/deps.py` at build time.
+
 No Volvo file or key is in it. "Jellyfin" is the name of the Jellyfin project. This app is unofficial: the Jellyfin team has not
 made, supported or endorsed it, and its icon is its own.

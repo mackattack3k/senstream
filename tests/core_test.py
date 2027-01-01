@@ -9,6 +9,10 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import deps  # noqa: E402
+
+deps.ensure("minimp3")
 OUT = os.path.join(HERE, "build", "host")
 CLIPS = os.path.join(HERE, "build", "clips")
 os.makedirs(OUT, exist_ok=True)

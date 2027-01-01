@@ -12,9 +12,12 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import bearssl
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import deps  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "build", "host")
+deps.ensure("stb")
 bearssl.build(OUT)
 T = tempfile.mkdtemp()
 subprocess.check_call(["cc", "-O1", "-g", "-Wall", "-Wno-unused-function", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", '-DAPP_VERSION="test"', "-I", HERE + "/third_party/bearssl/inc", "-o", T + "/ui",

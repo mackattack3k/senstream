@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "ihu"))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import deps  # noqa: E402
 import manifest  # noqa: E402
 import toolchain  # noqa: E402
 
@@ -36,6 +38,7 @@ CONF = manifest.read_conf(os.path.join(HERE, "app.conf"))
 
 
 def program():
+    deps.ensure()
     out = os.path.join(OUT, "ihu")
     os.makedirs(out, exist_ok=True)
     tc = toolchain.Ihu(SDK, out)
@@ -54,7 +57,7 @@ def program():
         jobs.append((cmd + (["-w"] if big else ["-Wframe-larger-than=3900"]), f, os.path.join(out, os.path.splitext(os.path.basename(f))[0] + ".o")))
 
     headers = [h for d in (BR, FF, FF_PORT) for h in glob.glob(os.path.join(d, "**", "*.h"), recursive=True)]
-    newest = max(os.path.getmtime(h) for h in headers + [os.path.abspath(__file__), toolchain.__file__])
+    newest = max(os.path.getmtime(h) for h in headers + [os.path.abspath(__file__), toolchain.__file__, deps.CONFIG])
 
     def one(j):
         if os.path.basename(os.path.dirname(j[2])) in ("br", "ff") and os.path.exists(j[2]) and os.path.getmtime(j[2]) > max(newest, os.path.getmtime(j[1])): return 0, ""      # does not change
