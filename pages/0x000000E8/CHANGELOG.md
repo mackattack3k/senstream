@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Play on when the car gives the sound back
+- Play films on an IHU 3.0
+
 ## 0.4.0
 
 - **Automatic video quality**, which goes down when the connection cannot keep up
