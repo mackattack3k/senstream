@@ -25,7 +25,7 @@ typedef struct { int show, sound_only, next; u32 at, length; item now; const cha
 void ui_playing(const ui_player *p);                   /* what the player does, told all the time. SHOW_NOTHING: there is nothing in it */
 
 /* ---- the drawing thread, from draw_all ---- */
-int ui_frame(u32 ticks, rect *film);                   /* film: where its picture goes, w 0 for nowhere. 0: there is no place to draw */
+int ui_frame(u32 ticks, rect *film, float *zoomed);    /* film: where its picture goes, w 0 for nowhere. zoomed: 0 all of it is seen, 1 it fills the place. 0: there is no place to draw */
 #ifdef __cplusplus
 }
 #endif

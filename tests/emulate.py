@@ -790,7 +790,7 @@ def story_film():
     check("the picture fills the width, in the middle", (round(l), round(r_)) == (10, 758) and abs((t + b) / 2 - 484) < 1 and abs((r_ - l) / (b - t) - 736 / 416) < .01, Gl.size)
     advance(3600); check("the buttons have gone", Gl.shapes == 0, Gl.shapes); n = Gl.calls["glDrawArrays"]; k = len(Gl.shown); advance(1000)
     check("only the picture is drawn then, at the pace of the screen: %d times, %d pictures" % (Gl.calls["glDrawArrays"] - n, len(Gl.shown) - k), 55 <= Gl.calls["glDrawArrays"] - n <= 62 and 24 <= len(Gl.shown) - k <= 26)
-    tap(*MIDDLE4); check("the first touch only brings them back", ("close",) not in [x[:1] for x in Car.log] and sees("Test clip"), Gl.shapes)
+    tap(*MIDDLE4); advance(400); check("the first touch only brings them back", ("close",) not in [x[:1] for x in Car.log] and sees("Test clip"), Gl.shapes)
     tap(*MIDDLE4); advance(300); n, w = len(Gl.shown), len(Car.writes); advance(2000)
     check("the second one pauses: picture and sound stand", Car.log[-1][0] == "close" and len(Gl.shown) <= n and len(Car.writes) == w, (Car.log, len(Gl.shown) - n))
     tap(*MIDDLE4); advance(600); check("and goes on", len(Gl.shown) > n + 8, len(Gl.shown) - n)
@@ -799,7 +799,7 @@ def story_film():
     car_button(PLAY, (7,)); advance(600); check("a press of which only the end is told counts, and it goes on", len(Gl.shown) > n + 8, len(Gl.shown) - n)
     check("another key is not for the app", car_button(0x01000013) == 0)
     place(3); check("made small it goes on, in the middle of the whole place", round(Gl.size[0]) == 8 and abs((Gl.size[1] + Gl.size[13]) / 2 - 608) < 1 and Gl.size[13] - Gl.size[1] > 400, Gl.size)
-    n = len(full_asked); tap(8 + 748 - 44, 499 + 42); tap(8 + 748 - 44, 499 + 42); check("there is a button for the full screen over the film too", len(full_asked) > n)
+    n = len(full_asked); tap(8 + 748 - 44, 499 + 42); advance(400); tap(8 + 748 - 44, 499 + 42); check("there is a button for the full screen over the film too", len(full_asked) > n)
     until(lambda: "to the end" in the_log() and Decoder.log[-1][0] == "freed", 15000); advance(1500)
     check("at the end the decoder is given back", Decoder.log[-1] == ("freed", 1, 0), Decoder.log[-1])
     check("its marker is gone", not os.path.exists(os.path.join(DATA, "decoder.try")))
@@ -808,6 +808,10 @@ def story_film():
     check("nor by the pause: what was not heard came again", " 0 left out" in the_log().rpartition("[player] at")[2])
     check("it was the other one", "clip 2 of 2" in the_log())
     advance(6000); check("the logs are on the stick", [f for f in os.listdir(STICK) if f.startswith("view-")] == ["view-0001.log"], os.listdir(STICK))
+    print("---- zoomed"); n = len(Gl.shown); tap_on(CLIP); until(lambda: len(Gl.shown) > n + 20, 9000); advance(3600)
+    for what, wide, high, u, v in (("a third of the way", 748, 422.78 + (856 - 422.78) / 3, .1274, 0), ("the whole height", 748, 856, .2531, 0), ("all of it again", 748, 422.78, 0, 0)):
+        tap(*MIDDLE4); tap(*MIDDLE4); advance(600); s = Gl.size      # left, top, u, v of the first corner, and of the last
+        check("two quick taps: " + what, all(abs(a - b) < .6 for a, b in zip((s[12] - s[0], s[13] - s[1], (s[1] + s[13]) / 2), (wide, high, 484))) and all(abs(a - b) < .001 for a, b in zip((s[2], s[3], s[14], s[15]), (u, v, 1 - u, 1 - v))) and Gl.shapes == 0, (s, Gl.shapes))
 
 
 def story_plain():

@@ -281,11 +281,12 @@ void draw_all(const u8 *luma, const u8 *uv, int w, int h, int fresh, u32 ticks)
   static const unsigned unwanted[] = { SCISSOR, STENCIL, DEPTH, CULL };
   int prog, buffer, unit, bound, bound1, align, attrib[4], mix[4];
   rect film;
+  float zoomed;
   unsigned char blend;
   int were_on = 0;                                     /* a bit for each of unwanted */
   if (draw_broken) return;
   count = 0; run_count = 1; runs[0].art = -1; runs[0].from = 0;
-  if (!ui_frame(ticks, &film)) return;                 /* puts everything down that is to be seen */
+  if (!ui_frame(ticks, &film, &zoomed)) return;        /* puts everything down that is to be seen */
 
   /* what Qt had set is noted here and set again at the end */
   glGetIntegerv(PROGRAM, &prog);
@@ -307,11 +308,13 @@ void draw_all(const u8 *luma, const u8 *uv, int w, int h, int fresh, u32 ticks)
   if (!draw_broken) {
     glBindBuffer(ARRAY_BUFFER, 0);
     glEnableVertexAttribArray(0);
-    if (luma && film.w > 0) {                                       /* as large as it fits, in the middle */
-      float fw = film.w, fh = fw * (float)h / (float)w;
-      if (fh > film.h) { fh = film.h; fw = fh * (float)w / (float)h; }
+    if (luma && film.w > 0) {                                       /* as large as it fits, in the middle; zoomed it is larger, and what is too much of it is cut off */
+      float kx = film.w / (float)w, ky = film.h / (float)h, k = kx < ky ? kx + (ky - kx) * zoomed : ky + (kx - ky) * zoomed;
+      float fw = k * (float)w, fh = k * (float)h, u = 0, v = 0;
+      if (fw > film.w) { u = (1 - film.w / fw) / 2; fw = film.w; }
+      if (fh > film.h) { v = (1 - film.h / fh) / 2; fh = film.h; }
       float l = film.x + (film.w - fw) / 2, t = film.y + (film.h - fh) / 2;
-      float at[16] = { l, t, 0, 0, l + fw, t, 1, 0, l, t + fh, 0, 1, l + fw, t + fh, 1, 1 };
+      float at[16] = { l, t, u, v, l + fw, t, 1 - u, v, l, t + fh, u, 1 - v, l + fw, t + fh, 1 - u, 1 - v };
       int news = w != tex_w || h != tex_h;
       glUseProgram(program[0]);
       glPixelStorei(ALIGNMENT, 1);
