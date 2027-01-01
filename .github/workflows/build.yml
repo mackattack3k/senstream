@@ -189,6 +189,6 @@ jobs:
           git commit -qm "$title"
           git push -qf origin homebrew-main
           body="The release is out. Merging this shows it to those who found Senstream through Discover in Homebrew. The file is the one on the branch \`homebrew\`."
-          n=$(gh pr list --head homebrew-main --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          n=$(gh pr list --head homebrew-main --base main --state open --limit 200 --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
           if [ -n "$n" ]; then gh pr edit "$n" --title "$title" --body "$body"
           else gh pr create --base main --head homebrew-main --title "$title" --body "$body"; fi
