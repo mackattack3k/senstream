@@ -110,6 +110,8 @@ a window and the touches. The letters are drawn beforehand by `tools/make-font.p
     .venv/bin/python tests/run.py                                           only those that need no Jellyfin
     .venv/bin/python tests/server.py .venv/bin/python tools/preview.py      the screens on a Mac; also needs PySide6
 
+The first build downloads the libraries in `third_party.json` into `third_party/` and checks them, so it needs the internet once.
+
 `tests/server.py` downloads a Jellyfin, fills it with made-up films and throws it away afterwards. It needs a Mac with Apple silicon or
 x86_64 or arm64 Linux.
 
