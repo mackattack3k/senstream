@@ -53,6 +53,7 @@ Put what happened in an [issue](https://github.com/mackattack3k/senstream/issues
 - Its page shows Audio and Subtitles when the film has more than one sound or any subtitles; the languages in the settings are picked at first.
 - Mark played on that page, and press again to undo.
 - Playing with -10 s, +30 s, a bar to pull, and the next episode by itself. Albums play on when you leave the app or drive.
+- A button over a film, in full screen, changes the audio, the subtitles and the video quality while it plays. The film goes on from the same place after a short wait. The quality is changed in the settings too.
 - A playlist opens like an album and plays on in its own order. Both have Shuffle.
 - Search for films, shows, episodes, albums, artists, songs and playlists, in full screen.
 - Login with Quick Connect or a password. It is kept until you log out. Up to four people can stay signed in; the name at the top switches.

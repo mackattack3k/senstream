@@ -27,7 +27,7 @@ static const char UNOFFICIAL[] = "Unofficial Jellyfin client. Not made or endors
 /* ---- what can be pressed ---- */
 enum { H_NONE, H_FULL, H_BACK, H_SETTINGS, H_CARD, H_ALL, H_AGAIN, H_PLAY, H_PLAY_START, H_KEY, H_FIELD, H_CHECK, H_CONNECT, H_LOGIN, H_USE_PASSWORD, H_USE_CODE, H_OTHER,
   H_SET, H_LESS, H_MORE, H_LOGOUT, H_CLIP, H_TOGGLE, H_LATER, H_EARLIER, H_BAR, H_NEXT, H_OPEN_PLAYER, H_STOP, H_SEARCH, H_FIND,
-  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_ROW_BACK, H_ROW_ON, H_NOTHING };
+  H_USERS, H_USER, H_ADD_USER, H_CANCEL_ADD, H_TRACK, H_PLAYED, H_SHUFFLE, H_UPDATE_OK, H_UPDATE_SKIP, H_ROW_BACK, H_ROW_ON, H_PICKS, H_PICKS_DONE, H_NOTHING };
 typedef struct { short id; int a, b; float x, y, w, h; int scrolls; } spot;      /* scrolls: it lies on a page that scrolls */
 static spot spots[260];
 static int spot_count;
@@ -130,6 +130,43 @@ static void type(int key)
 
 /* ---- what a press does ---- */
 static int start_one(const item *i, u32 from) { ui_queue[0] = *i; ui_count = 1; ui_at = 0; ui_from = from; player_open = 1; touched = now; return UI_START; }
+
+/* audio, subtitles and quality while a film plays: a page of the film that is not among the others, only for its tracks */
+static const char *const QUALITY[] = { "700 kbps", "1.5 Mbps", "3 Mbps", "Automatic" };
+static page *picks;
+static char picks_id[36];
+static int picks_quality, picks_set, picks_sound, picks_sub;      /* set: its tracks show what plays; sound, sub: what they were then */
+static void close_picks(void) { if (picks) throw_away(picks); picks = 0; }
+static void open_picks(void)
+{
+  if (picks || !pl.now.id[0] || !(picks = new_page(FILL_MOVIE, &pl.now))) return;
+  str_copy(picks_id, sizeof picks_id, pl.now.id);
+  picks_quality = g_set.quality; picks_set = 0;
+}
+static void set_picks(void)                            /* once its tracks are there: the ones that play are the ones picked */
+{
+  if (picks_set || !picks->loaded) return;
+  for (int k = 0; k < picks->sound_count; k++) if (pl.now.pick_sound > 0 && picks->sounds[k].index == pl.now.pick_sound - 1) picks->sound_at = k;
+  if (pl.now.pick_subs < 0) picks->sub_at = -1;
+  for (int k = 0; k < picks->sub_count; k++) if (pl.now.pick_subs > 0 && picks->subs[k].index == pl.now.pick_subs - 1) picks->sub_at = k;
+  picks_sound = picks->sound_at; picks_sub = picks->sub_at; picks_set = 1;
+}
+static int use_picks(void)                             /* Done: the film goes on from where it is, with what has changed */
+{
+  item i = pl.now;
+  page *p = depth ? stack[depth - 1] : 0;
+  int changed = 0;
+  if (picks_set && picks->sound_count && picks->sound_at != picks_sound) { i.pick_sound = picks->sounds[picks->sound_at].index + 1; changed = 1; }
+  if (picks_set && picks->sub_count && picks->sub_at != picks_sub) { i.pick_subs = picks->sub_at < 0 ? -1 : picks->subs[picks->sub_at].index + 1; changed = 1; }
+  if (picks_quality != g_set.quality) { g_set.quality = picks_quality; settings_save(); i.lower = 0; i.dry = 0; changed = 1; }
+  if (changed && p && p->fill == FILL_MOVIE && p->loaded && str_eq(p->about.id, i.id)) {      /* the film's page shows the same */
+    for (int k = 0; k < p->sound_count; k++) if (i.pick_sound > 0 && p->sounds[k].index == i.pick_sound - 1) p->sound_at = k;
+    if (i.pick_subs < 0 && p->sub_count) p->sub_at = -1;
+    for (int k = 0; k < p->sub_count; k++) if (i.pick_subs > 0 && p->subs[k].index == i.pick_subs - 1) p->sub_at = k;
+  }
+  close_picks();
+  return changed ? start_one(&i, pl.at) : UI_NOTHING;
+}
 static int start_picked(const page *p, u32 from)       /* a film's page: with the tracks picked on it */
 {
   item i = p->about;
@@ -174,7 +211,7 @@ static const char *const PRESSED[H_NOTHING + 1] = { [H_FULL] = "full screen", [H
   [H_CLIP] = "test clip", [H_TOGGLE] = "play or pause", [H_LATER] = "+30 s", [H_EARLIER] = "-10 s", [H_NEXT] = "next", [H_OPEN_PLAYER] = "open the player", [H_STOP] = "stop",
   [H_SEARCH] = "search", [H_FIND] = "search for it", [H_USERS] = "users", [H_USER] = "another user", [H_ADD_USER] = "add user", [H_CANCEL_ADD] = "cancel adding", [H_TRACK] = "a track", [H_PLAYED] = "played", [H_SHUFFLE] = "shuffle",
   [H_UPDATE_OK] = "update: later", [H_UPDATE_SKIP] = "update: skip this version",
-  [H_ROW_BACK] = "a row, back", [H_ROW_ON] = "a row, on" };
+  [H_ROW_BACK] = "a row, back", [H_ROW_ON] = "a row, on", [H_PICKS] = "audio, subtitles and quality", [H_PICKS_DONE] = "done with them" };
 #define CARD_GAP 16.0f
 static const float CARD_W[3] = { 160, 160, 288 }, CARD_H[3] = { 240, 160, 162 };
 static float row_most(const row *r) { float most = (float)r->count * (CARD_W[r->shape] + CARD_GAP) - CARD_GAP - (pw - 2 * EDGE); return most > 0 ? most : 0; }
@@ -194,6 +231,7 @@ static int act(const spot *s)
   case H_SETTINGS: settings_open = 1; set_y = set_v = 0; page_since = now; break;
   case H_BACK:
     page_since = now;
+    if (picks) { close_picks(); break; }               /* back to the film, as it was */
     if (player_open) { player_open = 0; return pl.show != SHOW_NOTHING && !pl.sound_only ? UI_STOP : UI_NOTHING; }
     if (settings_open) settings_open = 0;
     else if (users_open) users_open = 0;
@@ -209,9 +247,13 @@ static int act(const spot *s)
   case H_PLAY: if (p) return start_picked(p, p->about.at); break;
   case H_PLAY_START: if (p) return start_picked(p, 0); break;
   case H_TRACK:                                        /* the next one; subtitles go round through none */
+    if (picks) { p = picks; touched = now; }
     if (p && s->a == 0 && p->sound_count) p->sound_at = (p->sound_at + 1) % p->sound_count;
     if (p && s->a == 1 && p->sub_count) p->sub_at = p->sub_at + 1 >= p->sub_count ? -1 : p->sub_at + 1;
+    if (picks && s->a == 2) picks_quality = picks_quality == QUALITY_AUTO ? 0 : picks_quality + 1;
     break;
+  case H_PICKS: open_picks(); touched = now; break;
+  case H_PICKS_DONE: if (picks) return use_picks(); break;
   case H_PLAYED:                                       /* shown at once; the server forgets where it was seen to, either way */
     if (p && p->loaded) {
       p->about.played = !p->about.played; p->about.at = 0; jelly_played(&p->about);
@@ -278,7 +320,7 @@ static int touch(int kind, float x, float y, u32 ticks)
 {
   now = ticks;
   if (kind == 0) {
-    int over_film = player_open && !pl.sound_only && pl.show == SHOW_PAUSE && ticks - touched > 3000;
+    int over_film = player_open && !pl.sound_only && pl.show == SHOW_PAUSE && ticks - touched > 3000 && !picks;
     int flying = *scroll_v > 60 || *scroll_v < -60;
     memset(&finger, 0, sizeof finger);
     finger.on = 1; finger.x = finger.lx = x; finger.y = finger.ly = y; finger.t = ticks;
@@ -626,7 +668,6 @@ static float set_row(int which, float y, const char *name, const char *value, in
 }
 static void show_settings(float top, float bottom)
 {
-  static const char *const quality[] = { "700 kbps", "1.5 Mbps", "3 Mbps", "Automatic" };
   static float most;
   char t[40], who[260];
   clip_to(px, top, pw, bottom - top);
@@ -637,7 +678,7 @@ static void show_settings(float top, float bottom)
   fmt(who, sizeof who, "Signed in as %s", g_set.name);
   d_text(NORMAL, px + EDGE, y + 38, who, pw - 2 * EDGE, INK, 1); d_text(SMALL, px + EDGE, y + 68, g_set.address, pw - 2 * EDGE, DIM, 1);
   y += 88;
-  y = set_row(1, y, "Video Quality", quality[g_set.quality], 2);
+  y = set_row(1, y, "Video Quality", QUALITY[g_set.quality], 2);
   y = set_row(2, y, "Preferred audio language", g_set.sound_lang ? LANGS[g_set.sound_lang].name : "Any language", 2);
   y = set_row(3, y, "Preferred subtitle language", g_set.sub_lang ? LANGS[g_set.sub_lang].name : "Off", 2);
   y = set_row(4, y, "Play next episode automatically", "", g_set.autoplay);
@@ -806,10 +847,32 @@ static void show_search(page *p, float top, float bottom)      /* the field stay
 }
 
 /* ---- the player ---- */
+static void show_picks(float a)                        /* in place of the buttons over the film */
+{
+  static const char *const NAME[3] = { "Audio", "Subtitles", "Quality" };
+  set_picks();
+  int has[3] = { picks->loaded && picks->sound_count > 1, picks->loaded && picks->sub_count, 1 }, rows = has[0] + has[1] + 1 + (picks->busy ? 1 : 0);      /* each only when it has something to pick */
+  float w = pw - 2 * EDGE - 56 > 620 ? 620 : pw - 2 * EDGE - 56, x = px + (pw - w) / 2, h = 20 + (float)rows * 64 + 24 + 60 + 28, y = py + (ph - h) / 2;
+  if (y < py + 110) y = py + 110;
+  d_box(x - 28, y, w + 56, h, 18, BACK, 0.92f * a);
+  y += 20;
+  if (picks->busy) { dots(px + pw / 2, y + 32, a); y += 64; moving = 1; }
+  for (int k = 0; k < 3; k++) {
+    if (!has[k]) continue;
+    const char *v = k == 0 ? picks->sounds[picks->sound_at].name : k == 2 ? QUALITY[picks_quality] : picks->sub_at < 0 ? "Off" : picks->subs[picks->sub_at].name;
+    float q = hot(H_TRACK, k, 0, x, y, w, 64);
+    if (q > 0) d_box(x - 8, y + 2, w + 16, 60, 10, CARD, q * a);
+    d_text(NORMAL, x, y + 42, NAME[k], 220, INK, a);
+    d_text(NORMAL, x + 220, y + 42, v[0] ? v : "Default", w - 220, BLUE, a);
+    d_box(x, y + 63, w, 1, 0, LIFT, 0.7f * a);
+    y += 64;
+  }
+  button(H_PICKS_DONE, 0, x + w - 200, y + 24, 200, 60, "Done", 1);
+}
 static void show_player(rect *film)
 {
   static float seen;
-  int film_on = !pl.sound_only && pl.show != SHOW_NOTHING, stay = !film_on || pl.show != SHOW_PAUSE || now - touched < 3000 || bar_at >= 0;
+  int film_on = !pl.sound_only && pl.show != SHOW_NOTHING, stay = !film_on || pl.show != SHOW_PAUSE || now - touched < 3000 || bar_at >= 0 || picks;
   float cx = px + pw / 2, cy = (free_y + py + ph) / 2, a;                          /* the picture has the whole place, the buttons are in the free part of it */
   clip_to(px, py, pw, ph);
   seen = to(seen, stay ? 1 : 0, 90);
@@ -831,6 +894,7 @@ static void show_player(rect *film)
   back_button(free_y, 110, free_y + 46, a);
   if (!pl.sound_only) { float x = px + (ROOF ? EDGE : TITLE_X); d_text(NORMAL, x, py + 42, pl.now.name, pw - TITLE_X - 110, INK, a); d_text(SMALL, x, py + 72, pl.now.sub, pw - TITLE_X - 110, DIM, a); }
   if (tile) { hot(H_FULL, 0, 0, px + pw - 100, free_y, 100, 84); full_sign(px + pw - EDGE - 20, free_y + 42, 1, a); }
+  if (picks) { show_picks(a); return; }
   int ends = pl.length > 0;                            /* a test clip has no length: no going back and forth */
   if (ends && pl.show != SHOW_NOTHING) {
     round_button(H_EARLIER, cx - 130, cy, 40, a); centred(SMALL, cx - 130, cy + 7, "\xE2\x88\x92""10 s", 80, INK, a);
@@ -838,6 +902,11 @@ static void show_player(rect *film)
   }
   if (pl.next) { round_button(H_NEXT, cx + 240, cy, 40, a); d_triangle(cx + 236, cy, 13, INK, a); d_box(cx + 250, cy - 13, 4, 26, 1.5f, INK, a); }
   if (pl.sound_only) { round_button(H_STOP, cx - 240, cy, 40, a); d_box(cx - 251, cy - 11, 22, 22, 3, INK, a); }
+  else if (!tile && pl.now.id[0] && pl.show != SHOW_NOTHING) {      /* audio, subtitles and quality: three lines with a knob on each. A clip from a stick has none of them */
+    static const float KNOB[3] = { 16, 4, 11 };
+    round_button(H_PICKS, cx - 240, cy, 40, a);
+    for (int k = 0; k < 3; k++) { float y = cy - 10 + (float)k * 9; d_box(cx - 254, y, 28, 2, 1, INK, a); d_box(cx - 254 + KNOB[k], y - 3, 6, 8, 2, INK, a); }
+  }
   if (pl.show == SHOW_BUSY) { d_box(cx - 52, cy - 52, 104, 104, 52, LIFT, 0.8f * a); dots(cx, cy, a); }
   else {
     round_button(H_TOGGLE, cx, cy, 52, a);
@@ -900,6 +969,7 @@ int ui_frame(u32 ticks, rect *film)
   press = pressed.id ? to(press, 1, 40) : 0;
   int state = drawn_login = login_state, in = state == LOGIN_IN;
   update_drawn = update_ready;
+  if (picks && (!player_open || tile || pl.sound_only || pl.show == SHOW_NOTHING || !str_eq(pl.now.id, picks_id))) close_picks();      /* it is of the film that plays, in the full screen */
   if (player_open) show_player(film);
   else if (login_switching) { clip_to(px, py, pw, ph); dots(px + pw / 2, py + ph / 2, 1); }      /* before the setup: Connect would sign out the one who is coming back */
   else if (!in) { if (depth && state != LOGIN_WORKING) { close_pages(); settings_open = 0; } users_open = 0; set_up(); }

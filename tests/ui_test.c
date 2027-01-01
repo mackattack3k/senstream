@@ -69,6 +69,7 @@ static int has_code(void) { return login_state == LOGIN_CODE; }
 static int filled(void) { return depth && !stack[depth - 1]->busy && !home_next; }
 static int settled(void) { return !login_switching && (login_state == LOGIN_IN || login_state == LOGIN_NONE); }
 static page *top(void) { return stack[depth - 1]; }
+static int picks_there(void) { return picks && picks->loaded && picks_set; }
 static int big_back(float w, float h)                  /* at least that big, and over nothing else that can be pressed */
 {
   spot *b = find_spot(H_BACK, -1, -1);
@@ -338,7 +339,20 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_TRACK, 1, -1); check("subtitles go round through Off", top()->sub_at == -1); tap(H_TRACK, 1, -1); tap(H_TRACK, 1, -1);
   int s1 = started; tap(find_spot(H_PLAY_START, -1, -1) ? H_PLAY_START : H_PLAY, -1, -1);
   check("play takes them along", started == s1 + 1 && ui_queue[0].pick_sound == top()->sounds[0].index + 1 && ui_queue[0].pick_subs == top()->subs[1].index + 1);
-  tap(H_BACK, -1, -1); run_ms(300); until(filled, 20000); run_ms(300); check("and they stay picked after playing", top()->sound_at == 0 && top()->sub_at == 1);
+  /* and while it plays */
+  run_ms(300); s1 = started; tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100);
+  check("a button over the film opens Audio, Subtitles and Quality, in place of the other buttons", picks && find_spot(H_TRACK, 0, -1) && find_spot(H_TRACK, 1, -1) && find_spot(H_TRACK, 2, -1) && !find_spot(H_TOGGLE, -1, -1));
+  check("they show what plays", picks && picks->sound_at == 0 && picks->sub_at == 1 && picks_quality == g_set.quality);
+  tap(H_TRACK, 1, -1); check("back leaves the film as it was", tap(H_BACK, -1, -1) == UI_NOTHING && !picks && player_open && started == s1 && find_spot(H_TOGGLE, -1, -1));
+  tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100);
+  check("Done with nothing changed does nothing either", picks && picks->sub_at == 1 && tap(H_PICKS_DONE, -1, -1) == UI_NOTHING && !picks && started == s1);
+  int q0 = g_set.quality; fake.at = 61000;
+  tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100); tap(H_TRACK, 1, -1); tap(H_TRACK, 2, -1);
+  check("nothing changes before Done", started == s1 && g_set.quality == q0 && picks && picks->sub_at == -1);
+  check("Done plays on from the same place with them", tap(H_PICKS_DONE, -1, -1) == UI_START && started == s1 + 1 && !picks && player_open && ui_from == 61000
+        && ui_queue[0].pick_sound == top()->sounds[0].index + 1 && ui_queue[0].pick_subs == -1 && g_set.quality == (q0 == QUALITY_AUTO ? 0 : q0 + 1));
+  g_set.quality = q0; settings_save();
+  tap(H_BACK, -1, -1); run_ms(300); until(filled, 20000); run_ms(300); check("and the film's page shows the same after playing", top()->sound_at == 0 && top()->sub_at == -1);
   tap(H_BACK, -1, -1); run_ms(250); tap(H_CARD, 0, eagle == 0 ? 1 : 0); until(filled, 20000); run_ms(250);
   check("a film with one sound and no subtitles shows neither", top()->fill == FILL_MOVIE && !find_spot(H_TRACK, -1, -1));
   while (depth > 1) { tap(H_BACK, -1, -1); run_ms(250); }
