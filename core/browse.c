@@ -158,6 +158,7 @@ static int use_picks(void)                             /* Done: the film goes on
   item i = pl.now;
   page *p = depth ? stack[depth - 1] : 0;
   int changed = 0;
+  if (!str_eq(i.id, picks_id)) { close_picks(); return UI_NOTHING; }      /* the next one has begun meanwhile: these are not its tracks */
   if (picks_set && picks->sound_count && picks->sound_at != picks_sound) { i.pick_sound = picks->sounds[picks->sound_at].index + 1; changed = 1; }
   if (picks_set && picks->sub_count && picks->sub_at != picks_sub) { i.pick_subs = picks->sub_at < 0 ? -1 : picks->subs[picks->sub_at].index + 1; changed = 1; }
   if (picks_quality != g_set.quality) { g_set.quality = picks_quality; settings_save(); i.lower = 0; i.dry = 0; changed = 1; }
@@ -868,12 +869,13 @@ static void show_picks(float a)                        /* in place of the button
 {
   static const char *const NAME[3] = { "Audio", "Subtitles", "Quality" };
   set_picks();
-  int has[3] = { picks->loaded && picks->sound_count > 1, picks->loaded && picks->sub_count, 1 }, rows = has[0] + has[1] + 1 + (picks->busy ? 1 : 0);      /* each only when it has something to pick */
+  int has[3] = { picks->loaded && picks->sound_count > 1, picks->loaded && picks->sub_count, 1 }, failed = !picks->busy && !picks->loaded, rows = has[0] + has[1] + 1 + (picks->busy || failed ? 1 : 0);      /* each only when it has something to pick */
   float w = pw - 2 * EDGE - 56 > 620 ? 620 : pw - 2 * EDGE - 56, x = px + (pw - w) / 2, h = 20 + (float)rows * 64 + 24 + 60 + 28, y = py + (ph - h) / 2;
   if (y < py + 110) y = py + 110;
   d_box(x - 28, y, w + 56, h, 18, BACK, 0.92f * a);
   y += 20;
   if (picks->busy) { dots(px + pw / 2, y + 32, a); y += 64; moving = 1; }
+  if (failed) { d_text(SMALL, x, y + 40, picks->error[0] ? picks->error : "The audio and subtitles could not be read.", w, DIM, a); y += 64; }      /* the quality can still be changed */
   for (int k = 0; k < 3; k++) {
     if (!has[k]) continue;
     const char *v = k == 0 ? picks->sounds[picks->sound_at].name : k == 2 ? QUALITY[picks_quality] : picks->sub_at < 0 ? "Off" : picks->subs[picks->sub_at].name;

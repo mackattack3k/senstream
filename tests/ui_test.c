@@ -355,6 +355,11 @@ static void story(const char *server_, const char *name, const char *pass)
   tap(H_TRACK, 1, -1); check("back leaves the film as it was", tap(H_BACK, -1, -1) == UI_NOTHING && !picks && player_open && started == s1 && find_spot(H_TOGGLE, -1, -1));
   tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100);
   check("Done with nothing changed does nothing either", picks && picks->sub_at == 1 && tap(H_PICKS_DONE, -1, -1) == UI_NOTHING && !picks && started == s1);
+  tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100); tap(H_TRACK, 1, -1);
+  { char was[36]; str_copy(was, sizeof was, fake.now.id); str_copy(fake.now.id, sizeof fake.now.id, "another"); ui_playing(&fake);      /* the next one begins before a frame is drawn */
+    int r = does(ui_touch(0, (int)(find_spot(H_PICKS_DONE, -1, -1)->x + 20), (int)(find_spot(H_PICKS_DONE, -1, -1)->y + 20), t0)); does(ui_touch(1, -1000, -1000, t0));
+    check("Done does nothing when another film has begun meanwhile", r == UI_NOTHING && !picks && started == s1);
+    str_copy(fake.now.id, sizeof fake.now.id, was); run_ms(100); }
   int q0 = g_set.quality; fake.at = 61000;
   tap(H_PICKS, -1, -1); until(picks_there, 20000); run_ms(100); tap(H_TRACK, 1, -1); tap(H_TRACK, 2, -1);
   check("nothing changes before Done", started == s1 && g_set.quality == q0 && picks && picks->sub_at == -1);
