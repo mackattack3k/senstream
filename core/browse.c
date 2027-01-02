@@ -134,7 +134,6 @@ static void type(int key)
 static int start_one(const item *i, u32 from) { ui_queue[0] = *i; ui_count = 1; ui_at = 0; ui_from = from; player_open = 1; touched = now; return UI_START; }
 
 /* audio, subtitles and quality while a film plays: a page of the film that is not among the others, only for its tracks */
-static const char *const QUALITY[] = { "700 kbps", "1.5 Mbps", "3 Mbps", "Automatic" };
 static page *picks;
 static char picks_id[36];
 static int picks_quality, picks_set, picks_sound, picks_sub;      /* set: its tracks show what plays; sound, sub: what they were then */
@@ -684,6 +683,7 @@ static float set_row(int which, float y, const char *name, const char *value, in
   d_box(x, y + 75, w, 1, 0, LIFT, 0.7f);
   return y + 76;
 }
+static const char *const QUALITY[] = { "700 kbps", "1.5 Mbps", "3 Mbps", "Automatic" };      /* for the settings, and for the panel over a film */
 static void show_settings(float top, float bottom)
 {
   static float most;
