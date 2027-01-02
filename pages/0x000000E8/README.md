@@ -27,6 +27,7 @@ Park, open Senstream and go to full screen. Type the address of your server and 
 - You need a Jellyfin server that the car can reach over the internet
 - Films play only while parked. A setting allows them while driving, which is dangerous. It is off again at every start
 - A film pauses while the reversing camera is up
+- A wide film is a narrow strip on this screen. Tap it twice to zoom in, with the sides cut off
 - The login is kept in the app's folder, where other apps can read it. Log out before you give the car away
 - Live TV and books are left out for now
 
